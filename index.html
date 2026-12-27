@@ -1,0 +1,37 @@
+<!doctype html><html lang="es"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HANASŌ — habla japonés</title>
+<style>body{font-family:system-ui;margin:0;background:#0f1220;color:#f2f3ff}
+main{max-width:720px;margin:auto;padding:24px}h1{letter-spacing:.1em}
+.card{background:#1a1f38;border-radius:20px;padding:20px;margin:16px 0}
+#avatar{font-size:96px;text-align:center;transition:transform .15s}
+.ja{font-size:34px}.kana{opacity:.8}.es{opacity:.65}
+button,input,select{font-size:18px;padding:12px;border-radius:12px;border:0}
+button{background:#ff5d8f;color:white;cursor:pointer}input{width:65%}</style>
+<main><h1>HANASŌ 話そう</h1>
+<div class="card"><div id="avatar">🗣️</div>
+<p class="ja" id="ja">こんにちは</p><p class="kana" id="kana">こんにちは</p>
+<p class="es" id="es">Hola. Habla en español o escribe una frase de la lección.</p></div>
+<select id="mode"><option value="es-ja">ES → JA subtítulos</option>
+<option value="shadowing">Shadowing</option>
+<option value="ja-correction">JA → corrección ES</option></select>
+<p><input id="text" placeholder="Hola / こんにちは"> <button id="go">Hablar</button>
+<button id="mic">🎙️</button></p>
+<p id="score"></p></main>
+<script type="module">
+import {esToJa,shadowScore,jaCorrection,kanaVisemes} from "./src/core.js";
+import {webSpeechInput,webSpeechOutput} from "./src/seams.js";
+const phrases=await (await fetch("./data/sample.json")).json();
+const $=id=>document.getElementById(id); let target=phrases[0];
+function show(r){$("ja").textContent=r.ja||"";$("kana").textContent=r.kana||"";
+ $("es").textContent=r.correction_es||r.es||"";
+ if(r.kana){webSpeechOutput().speak(r.kana);
+  kanaVisemes(r.kana).forEach((v,i)=>setTimeout(()=>$("avatar").style.transform=`scale(${1+v.length*.08})`,i*140));}}
+$("go").onclick=()=>{const t=$("text").value,m=$("mode").value;
+ if(m==="es-ja"){const r=esToJa(phrases,t);target=phrases.find(p=>p.kana===r.kana)||target;show(r);}
+ else if(m==="shadowing"){$("score").textContent="Shadowing: "+Math.round(shadowScore(target.kana,t)*100)+"%";show(target);}
+ else{const r=jaCorrection(phrases,t);$("score").textContent="Score: "+Math.round((r.score||0)*100)+"%";show(r);}};
+$("mic").onclick=async()=>{const s=webSpeechInput($("mode").value==="es-ja"?"es-ES":"ja-JP");
+ if(!s){$("score").textContent="Sin reconocimiento en este navegador; escribe.";return;}
+ $("text").value=await s.listen();$("go").click();};
+</script></html>

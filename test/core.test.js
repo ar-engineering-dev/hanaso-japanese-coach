@@ -1,0 +1,14 @@
+import test from "node:test";
+import assert from "node:assert";
+import fs from "node:fs";
+import {esToJa,shadowScore,jaCorrection,kanaVisemes,parseCoachJson,nextReviewDays,MODES} from "../src/core.js";
+const phrases=JSON.parse(fs.readFileSync(new URL("../data/sample.json",import.meta.url)));
+test("modes exist",()=>assert.deepEqual(MODES,["es-ja","shadowing","ja-correction"]));
+test("ES speak -> JA subtitles",()=>{const r=esToJa(phrases,"gracias");assert.equal(r.ok,true);assert.match(r.kana,/ありがとう/);assert.equal(r.es,"Gracias");});
+test("unknown phrase not invented",()=>assert.equal(esToJa(phrases,"quiero un cohete").ok,false));
+test("shadowing exact and partial",()=>{assert.equal(shadowScore("こんにちは","こんにちは"),1);assert.ok(shadowScore("こんにちは","こんにち")>0.7);});
+test("JA correction in ES",()=>{const r=jaCorrection(phrases,"ありがとうございま");assert.equal(r.ok,true);assert.match(r.correction_es,/Casi|Perfecto/);});
+test("kana visemes",()=>assert.deepEqual(kanaVisemes("ありがとう"),["a","i","a","o","u"]));
+test("coach JSON seam rejects garbage",()=>{assert.equal(parseCoachJson('{"ja":"x","es":"y"}').ok,true);assert.equal(parseCoachJson("hola").ok,false);});
+test("every sample has source+level",()=>phrases.forEach(p=>{assert.ok(p.source&&p.level&&p.kana);}));
+test("SRS",()=>{assert.equal(nextReviewDays(1),7);assert.equal(nextReviewDays(0.5),0);});
