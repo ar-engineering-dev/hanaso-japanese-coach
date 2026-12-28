@@ -12,3 +12,10 @@ test("kana visemes",()=>assert.deepEqual(kanaVisemes("ありがとう"),["a","i"
 test("coach JSON seam rejects garbage",()=>{assert.equal(parseCoachJson('{"ja":"x","es":"y"}').ok,true);assert.equal(parseCoachJson("hola").ok,false);});
 test("every sample has source+level",()=>phrases.forEach(p=>{assert.ok(p.source&&p.level&&p.kana);}));
 test("SRS",()=>{assert.equal(nextReviewDays(1),7);assert.equal(nextReviewDays(0.5),0);});
+import {TUTORS,SCENARIOS,scenarioTurn} from "../src/core.js";
+test("praktika-style tutors/scenarios correction",()=>{
+ assert.equal(TUTORS.length,3); assert.ok(SCENARIOS.length>=4);
+ const phrases=[{es:"Gracias",ja:"ありがとうございます",kana:"ありがとうございます"}];
+ assert.equal(scenarioTurn(phrases,SCENARIOS[3],"gracias").ok,true);
+ assert.match(scenarioTurn(phrases,SCENARIOS[3],"x").correction_es,/Di:/);
+});
