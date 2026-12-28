@@ -1,0 +1,22 @@
+name: unpack-once
+on:
+  push:
+    branches: [feat/hanaso-praktika-v2]
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/hanaso-praktika-v2
+      - name: Apply package at repo root
+        run: |
+          cp -a hanaso-japanese-coach/. .
+          rm -rf hanaso-japanese-coach .github/workflows/unpack-once.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "chore: apply hanaso-praktika-v2 at repo root"
+          git push
