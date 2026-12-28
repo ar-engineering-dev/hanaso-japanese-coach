@@ -11,32 +11,39 @@
 .panel{background:#12172e;padding:14px;border-radius:24px 24px 0 0}
 .row{display:flex;gap:8px;overflow:auto;padding-bottom:10px}button,select,input{font-size:16px;padding:12px;border-radius:999px;border:0}
 .chip{background:#252c4d;color:#fff;white-space:nowrap}.chip.on{background:#ff5d8f}
-.controls{display:flex;gap:8px}input{flex:1;min-width:0}.mic{background:#ff5d8f;color:#fff;font-size:22px}.send{background:#fff}
+.controls{display:flex;gap:8px}input{flex:1;min-width:0}.mic{background:#ff5d8f;color:#fff;font-size:22px}.avatar.speaking{box-shadow:0 0 0 6px #ff5d8f88,0 24px 80px #0008}.dots{letter-spacing:4px;color:#ff8fb3}.send{background:#fff}
 </style><main class="call">
 <div class="top"><b>HANASŌ 話そう</b><span class="badge" id="progress">0 XP</span></div>
 <section class="stage"><div><div class="avatar" id="avatar">👩🏻</div><div class="name" id="tutorName">Yuki</div><div class="sub" id="tutorIntro"></div></div></section>
 <section class="captions"><div class="ja" id="ja">こんにちは</div><div class="kana" id="kana">こんにちは</div><div class="es" id="es">Hola</div><div class="fix" id="fix"></div></section>
 <section class="panel"><div class="row" id="tutors"></div><div class="row" id="scenarios"></div>
 <div class="controls"><button class="mic" id="mic" aria-label="Hablar">🎙️</button><input id="text" placeholder="Habla o escribe en español / japonés"><button class="send" id="go">Enviar</button></div>
-<p class="sub" id="goal"></p></section></main>
+<p class="sub"><span id="goal"></span> <span class="dots" id="dots"></span></p><div class="row"><button class="chip" id="subs">Subtítulos ES</button><button class="chip" id="again">🔁 Repetir</button><button class="chip" id="hint">💡 Pista</button></div></section></main>
 <script type="module">
 import{TUTORS,SCENARIOS,scenarioTurn,kanaVisemes}from"./src/core.js";
 import{webSpeechInput,webSpeechOutput}from"./src/seams.js";
+import{mountAvatar,visemeTrack}from"./src/avatar.js";
 const phrases=await(await fetch("./data/sample.json")).json(),$=id=>document.getElementById(id);
-let tutor=TUTORS[0],scenario=SCENARIOS[0],xp=+localStorage.hanasoXp||0;
+let tutor=TUTORS[0],scenario=SCENARIOS[0],xp=+localStorage.hanasoXp||0,step=0,showEs=true,avatar=null,lastKana="こんにちは";
 const faces={yuki:"👩🏻",ren:"👨🏻",aoi:"🧑🏻"};
 function chips(el,items,get,on){el.innerHTML="";items.forEach(x=>{const b=document.createElement("button");b.className="chip"+(get(x)?" on":"");b.textContent=x.name||x.title_es;b.onclick=()=>on(x);el.append(b)})}
 function render(){chips($("tutors"),TUTORS,x=>x===tutor,x=>{tutor=x;render()});
- chips($("scenarios"),SCENARIOS,x=>x===scenario,x=>{scenario=x;render()});
+ chips($("scenarios"),SCENARIOS,x=>x===scenario,x=>{scenario=x;step=0;render()});
  $("avatar").textContent=faces[tutor.id];$("tutorName").textContent=tutor.name;$("tutorIntro").textContent=tutor.intro_es;
- $("goal").textContent="Objetivo: "+scenario.goal_es;$("progress").textContent=xp+" XP"}
-function speak(kana){webSpeechOutput().speak(kana);kanaVisemes(kana).forEach((v,i)=>setTimeout(()=>$("avatar").style.transform=`scale(${1+v.length*.05})`,i*130));
- setTimeout(()=>$("avatar").style.transform="",kana.length*140)}
-$("go").onclick=()=>{const r=scenarioTurn(phrases,scenario,$("text").value);
+ $("goal").textContent="Objetivo: "+scenario.goal_es;$("progress").textContent=xp+" XP";
+ $("dots").textContent=(scenario.steps||[]).map((_,i)=>i<step?"●":i===step?"◉":"○").join("");
+ $("es").style.display=showEs?"":"none";mountAvatar($("avatar"),tutor).then(a=>avatar=a)}
+function speak(kana){lastKana=kana;webSpeechOutput().speak(kana);
+ $("avatar").classList.add("speaking");avatar?.speak(visemeTrack(kana));
+ setTimeout(()=>$("avatar").classList.remove("speaking"),kana.length*150)}
+$("go").onclick=()=>{const r=scenarioTurn(phrases,scenario,$("text").value,step);
  $("ja").textContent=r.ja;$("kana").textContent=r.kana;$("es").textContent=r.es;
  $("fix").textContent=r.correction_es+" · "+Math.round(r.score*100)+"%";
- if(r.ok){xp+=10;localStorage.hanasoXp=xp}render();speak(r.kana)};
+ if(r.ok){xp+=r.xp;localStorage.hanasoXp=xp;if(!r.done)step++}render();speak(r.kana)};
 $("mic").onclick=async()=>{const s=webSpeechInput("ja-JP");if(!s){$("fix").textContent="Sin micrófono en este navegador; escribe.";return}
  $("text").value=await s.listen();$("go").click()};
+$("subs").onclick=()=>{showEs=!showEs;render()};
+$("again").onclick=()=>speak(lastKana);
+$("hint").onclick=()=>{$("fix").textContent="Pista: "+((scenario.steps||[])[step]||scenario.target_es)};
 render();
 </script></html>
