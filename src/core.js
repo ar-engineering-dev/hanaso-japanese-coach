@@ -56,22 +56,40 @@ export function nextReviewDays(score){ return score>=0.95?7:score>=0.7?2:0; }
 
 // Original tutor personas and guided roleplays (no third-party assets/text).
 export const TUTORS=[
- {id:"yuki",name:"Yuki",style:"warm",rate:.92,level:"N5",intro_es:"Soy Yuki. Practicamos despacio."},
- {id:"ren",name:"Ren",style:"direct",rate:1.02,level:"N5",intro_es:"Soy Ren. Corrección inmediata."},
- {id:"aoi",name:"Aoi",style:"playful",rate:.98,level:"N4",intro_es:"Soy Aoi. Roleplays cortos."}];
+ {id:"yuki",name:"Yuki",style:"warm",rate:.92,pitch:1.05,strict:.7,level:"N5",
+  intro_es:"Soy Yuki, de Kioto. Practicamos despacio, sin presión.",
+  avatar:{body:"F",fallback:"👩🏻"}},
+ {id:"ren",name:"Ren",style:"direct",rate:1.02,pitch:.9,strict:.9,level:"N5",
+  intro_es:"Soy Ren. Corrección inmediata y precisa.",
+  avatar:{body:"M",fallback:"👨🏻"}},
+ {id:"aoi",name:"Aoi",style:"playful",rate:.98,pitch:1.1,strict:.6,level:"N4",
+  intro_es:"Soy Aoi. Roleplays cortos y mucha práctica oral.",
+  avatar:{body:"F",fallback:"🧑🏻"}}];
 export const SCENARIOS=[
- {id:"station",title_es:"En la estación",goal_es:"Pregunta dónde está la estación",target_es:"¿Dónde está la estación?"},
- {id:"cafe",title_es:"En un café",goal_es:"Pide agua",target_es:"Quiero agua, por favor"},
- {id:"meet",title_es:"Primer encuentro",goal_es:"Preséntate",target_es:"Encantado de conocerte"},
- {id:"thanks",title_es:"Agradecer",goal_es:"Da las gracias",target_es:"Gracias"}];
-export function scenarioTurn(phrases,scenario,input){
- const target=findPhrase(phrases,scenario.target_es);
+ {id:"station",title_es:"🚉 En la estación",goal_es:"Pregunta dónde está la estación",
+  target_es:"¿Dónde está la estación?",steps:["Hola","¿Dónde está la estación?","Gracias"]},
+ {id:"cafe",title_es:"☕ En un café",goal_es:"Pide agua",
+  target_es:"Quiero agua, por favor",steps:["Hola","Quiero agua, por favor","Gracias"]},
+ {id:"meet",title_es:"👋 Primer encuentro",goal_es:"Preséntate",
+  target_es:"Encantado de conocerte",steps:["Hola","Encantado de conocerte","Gracias"]},
+ {id:"thanks",title_es:"🙏 Agradecer",goal_es:"Da las gracias",
+  target_es:"Gracias",steps:["Gracias"]},
+ {id:"free",title_es:"💬 Conversación libre",goal_es:"Habla de la lección",
+  target_es:"Hola",steps:["Hola","Gracias"]}];
+export function lessonPlan(scenario){return (scenario.steps||[scenario.target_es])
+  .map((target_es,i)=>({step:i+1,total:(scenario.steps||[]).length||1,target_es}));}
+export function xpFor(score,streak=0){return score>=.95?15+Math.min(streak,5)*2
+  :score>=.7?10:score>=.4?4:0;}
+export function scenarioTurn(phrases,scenario,input,step=0){
+ const targetEs=(scenario.steps||[])[step]||scenario.target_es;
+ const target=findPhrase(phrases,targetEs);
  if(!target)return{ok:false,score:0,correction_es:"Escenario sin frase."};
  const heard=(input||"").trim();
  const jaScore=shadowScore(target.kana,heard);
  const esHit=!!findPhrase([target],heard);
  const score=esHit?1:jaScore;
  return{ok:score>=.7,score,ja:target.ja,kana:target.kana,es:target.es,
-  correction_es:score>=.95?"Perfecto. Siguiente escenario.":score>=.7?`Casi: «${target.kana}».`:`Di: «${target.kana}» (${target.es}).`,
-  nextReviewDays:nextReviewDays(score)};
+  correction_es:score>=.95?(step+1<(scenario.steps||[]).length?"Perfecto. Siguiente frase.":"Perfecto. Escenario completado."):score>=.7?`Casi: «${target.kana}».`:`Di: «${target.kana}» (${target.es}).`,
+  nextReviewDays:nextReviewDays(score),step,total:(scenario.steps||[]).length||1,
+  done:score>=.7&&step+1>=(scenario.steps||[]).length,xp:xpFor(score)};
 }

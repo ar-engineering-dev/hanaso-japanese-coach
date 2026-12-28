@@ -29,3 +29,10 @@ the pipeline; production data is imported per `docs/data-and-licences.md`,
 never fabricated.
 
 MIT. Data licences above apply to imported datasets.
+
+## Videocall tutors
+Original tutors with personality/strictness/voice, multi-step roleplays
+(station, café, meeting, thanks, free talk), JA/kana/ES subtitles with ES
+toggle, immediate correction in Spanish, score/XP, repeat + hint.
+Avatar seam: TalkingHead (MIT) loads only a licence-verified CC0 GLB;
+otherwise animated fallback with kana-viseme track (`src/avatar.js`).

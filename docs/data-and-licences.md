@@ -19,3 +19,10 @@ Live2D/MetaHuman/D-ID (proprietary), Tae Kim ES (CC BY-NC-SA, non-commercial).
    known vocab. Drop pairs without provenance.
 3. Emit versioned JSON packs per level (N5 first) with attribution file.
 4. Tests assert every entry has source + licence + level; no entry, no lesson.
+
+## Importer (implemented)
+`scripts/import-datasets.mjs <tatoeba|openjlpt> <input> [output]` normalizes
+and validates provenance/licence/level, dedupes, emits pack + manifest with
+attribution. OpenJLPT rows only become lessons after crossing with JMdict-ES
+Spanish glosses (`crossWithJmdictEs`). Downloads remain manual so licence
+files are recorded; no network in the importer.
