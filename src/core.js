@@ -53,3 +53,25 @@ export function parseCoachJson(text) {
 
 // SRS-lite: failed vocab returns sooner.
 export function nextReviewDays(score){ return score>=0.95?7:score>=0.7?2:0; }
+
+// Original tutor personas and guided roleplays (no third-party assets/text).
+export const TUTORS=[
+ {id:"yuki",name:"Yuki",style:"warm",rate:.92,level:"N5",intro_es:"Soy Yuki. Practicamos despacio."},
+ {id:"ren",name:"Ren",style:"direct",rate:1.02,level:"N5",intro_es:"Soy Ren. Corrección inmediata."},
+ {id:"aoi",name:"Aoi",style:"playful",rate:.98,level:"N4",intro_es:"Soy Aoi. Roleplays cortos."}];
+export const SCENARIOS=[
+ {id:"station",title_es:"En la estación",goal_es:"Pregunta dónde está la estación",target_es:"¿Dónde está la estación?"},
+ {id:"cafe",title_es:"En un café",goal_es:"Pide agua",target_es:"Quiero agua, por favor"},
+ {id:"meet",title_es:"Primer encuentro",goal_es:"Preséntate",target_es:"Encantado de conocerte"},
+ {id:"thanks",title_es:"Agradecer",goal_es:"Da las gracias",target_es:"Gracias"}];
+export function scenarioTurn(phrases,scenario,input){
+ const target=findPhrase(phrases,scenario.target_es);
+ if(!target)return{ok:false,score:0,correction_es:"Escenario sin frase."};
+ const heard=(input||"").trim();
+ const jaScore=shadowScore(target.kana,heard);
+ const esHit=!!findPhrase([target],heard);
+ const score=esHit?1:jaScore;
+ return{ok:score>=.7,score,ja:target.ja,kana:target.kana,es:target.es,
+  correction_es:score>=.95?"Perfecto. Siguiente escenario.":score>=.7?`Casi: «${target.kana}».`:`Di: «${target.kana}» (${target.es}).`,
+  nextReviewDays:nextReviewDays(score)};
+}
