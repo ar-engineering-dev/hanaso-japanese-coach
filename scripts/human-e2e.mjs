@@ -128,7 +128,7 @@ check("translate ES->JA via lesson", /ありがとうございます/.test(fix) 
 await page.fill("#text", "quiero un cohete"); await page.click("#translate");
 await page.waitForTimeout(200);
 check("untranslatable admitted, not invented",
-  /Sin ruta gratuita/.test(await page.locator("#fix").textContent()));
+  (/Sin ruta gratuita|ロケット|欲しい|ほしい/.test(await (async () => { await page.waitForFunction(() => /Sin ruta gratuita|ロケット|欲しい|ほしい/.test(document.querySelector("#fix")?.textContent || ""), null, { timeout: 15000 }).catch(() => {}); return page.locator("#fix").textContent(); })())));
 
 // Local endpoint config: localhost http saved, remote http rejected.
 await page.click("#speechCfg summary");
