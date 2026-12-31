@@ -35,16 +35,17 @@ export function buildMessages({ tutor, scenario, history = [], text, state = {} 
   const facts = [state.userName && `se llama ${state.userName}`,
     state.city && `vive/es de ${state.city}`, state.job && `trabaja de ${state.job}`,
     state.likes && `le gusta ${state.likes}`].filter(Boolean).join("; ");
+  const errors = (state.errors || []).slice(-5).map(e => e.right).join("; ");
   return [
     { role: "system", content:
-      `Eres ${tutor.name}, tutor/a de japonés en una videollamada con un alumno hispanohablante (nivel inicial). ` +
-      `Responde SIEMPRE primero a lo que pregunta o dice, de forma coherente y breve (1-3 frases), ` +
-      `luego, si encaja, sugiere practicar el objetivo: ${scenario?.goal_es || "conversación libre"}. ` +
-      `Habla de cualquier tema (comida, viajes, familia, trabajo, aficiones, clima, sentimientos). ` +
+      `Eres ${tutor.name}, tutor/a de japonés en videollamada. Conversación libre de cualquier tema, sin filtro ni lección obligatoria. ` +
+      `Adapta complejidad al nivel ${state.levelScore ?? 10}/100: principiante, español claro y japonés corto; avanzado, más japonés y menos traducción. ` +
+      `Responde a lo dicho, corrige errores con cariño, haz una pregunta para seguir y de vez en cuando una broma breve. ` +
       (facts ? `Datos del alumno: ${facts}. ` : "") +
-      `Responde SOLO con JSON válido, sin markdown: {"ja":"frase en japonés","kana":"la misma en kana con espacios",` +
-      `"es":"explicación/respuesta en español","correction_es":"corrección breve o null"}. ` +
-      `El japonés debe ser sencillo (N5). No inventes datos en directo (clima, noticias, hora): dilo en "es".` },
+      (errors ? `Errores a reiterar con naturalidad: ${errors}. ` : "") +
+      `Responde SOLO JSON: {"ja":"japonés","kana":"kana con espacios","es":"respuesta en español",` +
+      `"correction_es":"corrección o null","focus_words":[{"ja":"palabra compleja","kana":"lectura","es":"significado"}]}. ` +
+      `No inventes datos en directo; admítelo en "es".` },
     ...history.slice(-12),
     { role: "user", content: text },
   ];
@@ -59,7 +60,9 @@ export function parseAiTurn(text) {
       const o = JSON.parse(m[0]);
       if (typeof o.es === "string" && o.es.trim())
         return { ja: String(o.ja || o.kana || ""), kana: String(o.kana || o.ja || ""),
-          es: o.es.trim(), correction_es: o.correction_es || null };
+          es: o.es.trim(), correction_es: o.correction_es || null,
+          focusWords: Array.isArray(o.focus_words) ? o.focus_words.slice(0,3).map(w => ({
+            ja: String(w.ja || ""), kana: String(w.kana || w.ja || ""), es: String(w.es || "") })) : [] };
     } catch {}
     return null;
   }

@@ -5,20 +5,48 @@
 // {ja,kana,es,correction_es,score,xp,answered,next_prompt,hint,done}
 import { findPhrase, scenarioTurn, shadowScore } from "./core.js";
 import { PHRASEBOOK, WORDS, matchConversation } from "./conversation.js";
+import { detectCorrection, engage, estimateLevel, focusWords, levelLabel } from "./adaptive.js";
 
 const fold = s => (s || "").toLowerCase().normalize("NFD")
   .replace(/[\u0300-\u036f]/g, "").replace(/[¿?¡!.,;:]/g, " ").replace(/\s+/g, " ").trim();
 
-export function createCoach({ phrases = [], tutor, scenario, now = () => new Date(), ai = null }) {
-  const state = { step: 0, userName: null, turns: 0, last: null, pending: null,
-    topic: null, phraseIdx: 0, history: [], lastUser: "" };
+export function createCoach({ phrases = [], tutor, scenario, now = () => new Date(), ai = null, profile = null }) {
+  const state = { step: 0, userName: profile?.facts?.userName || null,
+    turns: profile?.turns || 0, last: null, pending: null, topic: null, phraseIdx: 0,
+    history: (profile?.messages || []).slice(-24).map(m => ({
+      role: m.role === "tutor" ? "assistant" : "user", content: m.text })),
+    lastUser: "", levelScore: profile?.levelScore ?? 10,
+    errors: structuredClone(profile?.errors || []),
+    city: profile?.facts?.city || null, job: profile?.facts?.job || null,
+    likes: profile?.facts?.likes || null };
   const steps = scenario?.steps || [];
-  const goalPrompt = () => steps[state.step]
-    ? `Ahora practica: «${steps[state.step]}».` : "Escenario completado. ¿Otra vez o conversación libre?";
+  const dueError = () => state.errors.find(e => (e.dueTurn ?? 0) <= state.turns && (e.mastered || 0) < 2);
+  const goalPrompt = () => dueError()
+    ? `Repite para fijarlo: «${dueError().right}».`
+    : `Nivel ${levelLabel(state.levelScore)}. Conversación libre: di lo que quieras.`;
   const turn = (ja, kana, es, extra = {}) => {
-    const r = { ok: true, ja, kana, es, correction_es: null, score: null, xp: 0,
-      answered: true, done: false, hint: steps[state.step] || null,
+    const correction = extra.correction_es !== undefined ? null : detectCorrection(state.lastUser);
+    let masteredError = null;
+    const due = dueError();
+    if (due && state.lastUser && !correction &&
+        state.lastUser.toLowerCase().includes(String(due.right).toLowerCase().slice(0, 18))) {
+      masteredError = due.key; due.mastered = (due.mastered || 0) + 1; due.dueTurn = state.turns + 8;
+    }
+    if (correction) {
+      const old = state.errors.find(e => e.key === correction.key);
+      if (old) Object.assign(old, correction, { count: (old.count || 1) + 1, dueTurn: state.turns + 2 });
+      else state.errors.push({ ...correction, count: 1, mastered: 0, dueTurn: state.turns + 2 });
+    }
+    state.levelScore = estimateLevel(state.lastUser, state.levelScore, extra.score ?? null);
+    const r = { ok: true, ja, kana, es: engage(es, state.turns),
+      correction_es: correction?.es || null, score: null, xp: 2,
+      answered: true, done: false, hint: null, levelScore: state.levelScore,
+      level: levelLabel(state.levelScore), focusWords: focusWords(ja + " " + state.lastUser, kana),
+      error: correction, masteredError,
+      facts: { userName: state.userName, city: state.city, job: state.job, likes: state.likes },
       next_prompt: goalPrompt(), ...extra };
+    if (correction && !extra.correction_es) r.correction_es = correction.es;
+    r.focusWords = extra.focusWords || r.focusWords;
     if (extra.pending !== undefined) state.pending = extra.pending;
     state.last = r; state.turns++;
     if (state.lastUser) { state.history.push({ role: "user", content: state.lastUser },
@@ -144,12 +172,14 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
     if (knownPb) return turn(knownPb.ja, knownPb.kana,
       `«${knownPb.es}» en japonés es ${knownPb.kana}.`);
 
-    // Honest fallback: admit, offer topics — never fake an answer.
-    return turn("すみません、まだ分かりません", "すみません、まだ わかりません",
-      "Eso no lo sé responder aún sin conexión, y no quiero inventármelo. " +
-      "Puedo hablar de comida, viajes, familia, trabajo, aficiones, clima o sentimientos: di «hablemos de viaje». " +
-      "Para conversación libre total, activa Ollama u otro backend IA en ajustes.",
-      { answered: false });
+    // Free conversation, no topic filter: engage with anything. Factual
+    // unknowns are admitted, but the conversation keeps flowing.
+    const factual = /^(que|como|donde|cuando|quien|cuanto|cual)\b/.test(q);
+    return turn("なるほど、面白いですね", "なるほど、おもしろいですね",
+      factual
+        ? `Buena pregunta. Sin IA conectada no quiero inventarme el dato exacto, pero sigamos: ¿qué sabes tú de «${heard}»? Lo comentamos y lo decimos en japonés paso a paso.`
+        : `Te sigo: «${heard}». Me interesa. Cuéntamelo con un detalle más y te ayudo a decirlo en japonés.`,
+      { answered: !factual });
   }
   // Hybrid: configured AI answers free conversation; drill scoring and
   // controls stay deterministic; any AI failure falls back to offline.
@@ -168,7 +198,7 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
     if (!r.ok) return { ...answer(raw), ai_error: r.error, source: "offline-fallback" };
     state.lastUser = heard; state.pending = null;
     return turn(r.turn.ja || r.turn.kana || "はい", r.turn.kana || r.turn.ja || "はい",
-      r.turn.es, { correction_es: r.turn.correction_es, source: "ai" });
+      r.turn.es, { correction_es: r.turn.correction_es, focusWords: r.turn.focusWords, source: "ai" });
   }
   return { answer, answerAsync, state, goalPrompt };
 }

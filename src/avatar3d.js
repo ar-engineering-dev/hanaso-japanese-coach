@@ -15,20 +15,20 @@ export const VISEME_SHAPES = {
 };
 // Morph-target weights per kana vowel on the CC0 model.
 export const VISEME_MORPHS = {
-  a: { viseme_aa: 0.42, jawOpen: 0.1 },
-  i: { viseme_I: 0.75 },
-  u: { viseme_U: 0.85, jawOpen: 0.04 },
-  e: { viseme_E: 0.65 },
-  o: { viseme_O: 0.7, jawOpen: 0.06 },
-  rest: {},
+  a: { viseme_aa: 0.27, jawOpen: 0.045, viseme_PP: 0 },
+  i: { viseme_I: 0.42, viseme_PP: 0 },
+  u: { viseme_U: 0.5, jawOpen: 0.02, viseme_PP: 0 },
+  e: { viseme_E: 0.38, viseme_PP: 0 },
+  o: { viseme_O: 0.46, jawOpen: 0.03, viseme_PP: 0 },
+  rest: { viseme_PP: 0.32 },
 };
-const IDLE = { mouthSmileLeft: 0.22, mouthSmileRight: 0.22 };
+const IDLE = { mouthSmileLeft: 0.16, mouthSmileRight: 0.16, viseme_PP: 0.32 };
 // Same CC0 model per tutor; clothing/hair diffuse is grayscale in the GLB
 // so these material tints differentiate them.
 const LOOKS = {
-  yuki: { top: 0xff8fb8, hair: 0xa87c58, skin: 0xffffff },
-  ren: { top: 0x6b9bf0, hair: 0x4a423c, skin: 0xf3e2d2 },
-  aoi: { top: 0x3fd9b0, hair: 0xb08ae8, skin: 0xffffff },
+  yuki: { top: 0xf2a7bb, hair: 0x6b4632, skin: 0xffe3d3 },
+  ren: { top: 0x7fa8d9, hair: 0x2f2926, skin: 0xf6d7bd },
+  aoi: { top: 0x8fd8c7, hair: 0x4b3428, skin: 0xffe8dc },
 };
 const MODEL_URL = new URL("../assets/tutor.glb", import.meta.url).href;
 
@@ -38,13 +38,13 @@ export function createAvatar3D(canvas, tutorId = "yuki") {
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = 1.04;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 50);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x334455, 1.15));
-  const key = new THREE.DirectionalLight(0xfff2e6, 2.4);
+  scene.add(new THREE.HemisphereLight(0xfff6ee, 0x4a5570, 1.35));
+  const key = new THREE.DirectionalLight(0xfff2e6, 1.75);
   key.position.set(1.2, 2.4, 2.6); scene.add(key);
-  const fill = new THREE.DirectionalLight(0xbfd4ff, 0.8);
+  const fill = new THREE.DirectionalLight(0xbfd4ff, 1.05);
   fill.position.set(-2.2, 1.2, 2); scene.add(fill);
   const rim = new THREE.DirectionalLight(0xffc4d8, 0.9);
   rim.position.set(0, 2, -2.5); scene.add(rim);
@@ -105,9 +105,9 @@ export function createAvatar3D(canvas, tutorId = "yuki") {
         if (o.isMesh) {
           o.frustumCulled = false;
           const mat = o.material;
-          if (mat?.name?.includes("casualsuit")) mat.color.set(look.top).multiplyScalar(2.1);
+          if (mat?.name?.includes("casualsuit")) mat.color.set(look.top).multiplyScalar(1.95);
           else if (mat?.name?.includes("ponytail"))
-            mat.color.set(look.hair).multiplyScalar(2.2);
+            mat.color.set(look.hair).multiplyScalar(1.9);
           else if (mat?.name?.includes("eyebrows"))
             mat.color.set(look.hair).multiplyScalar(1.1);
           else if (mat?.name === "Human.body") mat.color.set(look.skin);
@@ -128,7 +128,7 @@ export function createAvatar3D(canvas, tutorId = "yuki") {
     camera.aspect = w / h;
     // Frame head + shoulders only (model ~1.77 m, head centre ~1.56 m);
     // tighter crop keeps the A-pose arms out of shot like a video call.
-    const vFit = 0.5 / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+    const vFit = 0.43 / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
     const dist = Math.max(vFit, vFit * (0.6 / 0.5) / camera.aspect) + 0.08;
     camera.position.set(0, 1.56, dist);
     camera.lookAt(0, 1.535, 0);
@@ -152,7 +152,7 @@ export function createAvatar3D(canvas, tutorId = "yuki") {
     const talk = api.speaking || now < speakingUntil;
     morph("browInnerUp").target = talk ? 0.18 + Math.sin(t * 3.1) * 0.06 : 0;
     for (const m of morphs.values()) {
-      m.value += (m.target - m.value) * (m.target > m.value ? 0.55 : 0.4);
+      m.value += (m.target - m.value) * (m.target > m.value ? 0.38 : 0.3);
       for (const [influences, idx] of m.slots) influences[idx] = m.value;
     }
     // Idle sway / speaking nod on the head bone; gaze wander on eye bones.

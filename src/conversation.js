@@ -283,10 +283,9 @@ export function matchConversation({ raw, q, state, tutor, now }) {
   if (/en mi tiempo libre|mi hobby es|mi aficion es/.test(q))
     return t("いい趣味ですね", "いい しゅみですね",
       `Buen hobby. A mí me gusta ${hobby}. 「趣味」(しゅみ, shumi) = afición.`);
-  if (/manana (voy|ire|tengo|trabajo)|hoy (voy|tengo|he)/.test(q))
+  if (/^(manana|hoy) (voy|ire|tengo|trabajo)\b/.test(q))
     return t("そうですか", "そうですか",
-      `Vale, me lo apunto mentalmente. «Mañana» es あした, «hoy» es きょう. ¿Quieres practicar una frase para eso?`,
-      { pending: "yesno:practice" });
+      `Vale: «${raw}». «Mañana» es あした, «hoy» es きょう. ¿Qué es lo que más te apetece de eso?`);
 
   // --- questions about the tutor -------------------------------------------
   if (/cuantos anos tienes|que edad tienes|tu edad/.test(q))

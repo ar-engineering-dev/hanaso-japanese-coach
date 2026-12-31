@@ -66,3 +66,12 @@ base URL/model/key. The key is stored only in the browser and sent only
 to the configured endpoint. The model must reply `{ja,kana,es,
 correction_es}` JSON; drill scoring and controls stay deterministic, and
 any AI error/timeout/invalid reply falls back to the offline coach.
+
+## Free adaptive conversation and profiles
+No topic filter: talk about anything. The tutor adapts complexity to the
+learner's estimated level, corrects mistakes, shows complex Japanese words
+large with reading/meaning, asks follow-up questions, tells occasional jokes,
+and repeats remembered errors until mastered. Multiple personal profiles each
+store progress, facts, errors, conversations, tutor and voice settings locally
+in the browser; export/import JSON for backup or moving devices. Future sync
+can store the same versioned profile document in the user's own account/Drive.

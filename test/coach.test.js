@@ -11,7 +11,7 @@ test("answers the actual question first (regression: quien eres / que tal)", () 
   const c = mk();
   let r = c.answer("¿quién eres?");
   assert.match(r.es, /Yuki/); assert.doesNotMatch(r.es, /estación/);
-  assert.equal(r.answered, true); assert.match(r.next_prompt, /practica/i);
+  assert.equal(r.answered, true); assert.match(r.next_prompt, /Conversación libre/);
   r = c.answer("¿qué tal?");
   assert.match(r.es, /Estoy bien/); assert.doesNotMatch(r.es, /estación/);
   r = c.answer("hola"); assert.match(r.es, /Hola/);
@@ -25,7 +25,7 @@ test("memory, how-do-you-say, meaning, honest unknown", () => {
   assert.match(c.answer("¿cómo se dice gracias en japonés?").kana, /ありがとう/);
   assert.match(c.answer("¿qué significa ありがとうございます?").es, /Gracias/);
   const u = c.answer("¿cuál es la capital de Francia?");
-  assert.equal(u.answered, false); assert.match(u.es, /no quiero inventármelo/);
+  assert.equal(u.answered, false); assert.match(u.es, /no quiero inventarme/);
   assert.doesNotMatch(u.es, /París/);
 });
 test("drill still scores and advances only on attempt", () => {

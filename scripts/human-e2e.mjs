@@ -28,7 +28,7 @@ page.setDefaultTimeout(20000);
 // Fake SpeechRecognition: Japanese n-best heard while listening in Spanish,
 // so the UI must show confidence + alternatives + retry-in-Japanese.
 await page.addInitScript(() => { Object.defineProperty(window, "speechSynthesis",
-  { value: { speak() {}, cancel() {} } });
+  { value: { speak() {}, cancel() {}, getVoices: () => [{ name:"Test JA", lang:"ja-JP", voiceURI:"test-ja" }] } });
   window.SpeechRecognition = class {
     start() { setTimeout(() => this.onresult({ resultIndex: 0, results: [
       Object.assign([{ transcript: "こんにちは", confidence: 0.92 },
@@ -38,6 +38,15 @@ await page.addInitScript(() => { Object.defineProperty(window, "speechSynthesis"
 page.on("pageerror", e => check("no page errors", false, String(e)));
 await page.goto(url);
 check("start screen picker", await page.locator("#startCall").isVisible());
+check("no topic filter", await page.locator("#scenarios,#topics").count() === 0);
+await page.click("#newProfile");
+await page.fill("#profileName", "Alberto E2E"); await page.click("#renameProfile");
+await page.selectOption("#voiceSelect", "test-ja");
+await page.locator("#voiceRate").fill("0.8"); await page.locator("#voiceRate").dispatchEvent("input");
+check("profile + voice saved", await page.evaluate(() =>
+  window.__hanaso.profile.name === "Alberto E2E" &&
+  window.__hanaso.profile.voice.voiceURI === "test-ja" &&
+  window.__hanaso.profile.voice.rate === 0.8));
 await page.click("#startCall");
 await page.waitForTimeout(900);
 check("call screen: talk button + write zone",
@@ -68,7 +77,13 @@ check("remembers name", /Alberto/.test(r.es), r.es);
 r = await ask("¿cómo se dice gracias en japonés?");
 check("how-do-you-say", /ありがとう/.test(r.kana), r.kana);
 r = await ask("¿cuál es la capital de Francia?");
-check("unknown admitted, not invented", /no quiero inventármelo/.test(r.es), r.es);
+check("unknown admitted, not invented", /no quiero inventarme/.test(r.es), r.es);
+r = await ask("Hoy he pensado en agujeros negros y café");
+check("free any-topic conversation", /agujeros negros/.test(r.es), r.es);
+r = await ask("すしを好きです");
+check("correction + big focus word", /が/.test(await page.locator("#fix").textContent()) &&
+  await page.locator(".focusWord b").first().isVisible(),
+  await page.locator("#focus").textContent());
 
 // Lip-sync: sample mouth openness while a long line is spoken; must vary
 // strongly over time (a static face fails), and canvas pixels must change.
@@ -89,9 +104,9 @@ await page.waitForTimeout(350);
 const b = await page.screenshot({ clip: box });
 check("avatar canvas pixels change while speaking", !a.equals(b), `${a.length} vs ${b.length} bytes`);
 await page.screenshot({ path: shot("02-speaking.png") });
-r = await ask("¿dónde está la estación?");
-check("drill scores", await page.evaluate(() =>
-  /%/.test(document.getElementById("fix").textContent)));
+check("conversation saved in profile", await page.evaluate(() =>
+  window.__hanaso.profile.messages.length >= 8 &&
+  window.__hanaso.profile.errors.length >= 1));
 
 // Speech: auto ja/es mismatch shows heard+confidence, n-best chips, retry.
 check("lang mode starts Auto", /Auto/.test(await page.locator("#langMode").textContent()));
@@ -127,6 +142,11 @@ check("remote http endpoint rejected", await page.evaluate(() =>
   window.__hanaso.speechCfg.sttEndpoint === "" &&
   /no guardado/.test(document.getElementById("cfgMsg").textContent)));
 await page.screenshot({ path: shot("03-speech.png") });
+await page.reload(); await page.waitForTimeout(500);
+check("profile persists after reload", await page.evaluate(() =>
+  window.__hanaso.profile.name === "Alberto E2E" &&
+  window.__hanaso.profile.messages.length >= 8 &&
+  window.__hanaso.profile.voice.voiceURI === "test-ja"));
 await browser.close(); server.close();
 fs.writeFileSync(shot("result.txt"),
   `${new Date().toISOString()} ${fails.length ? "FAIL " + fails.join(",") : "ALL PASS"}\n`);
