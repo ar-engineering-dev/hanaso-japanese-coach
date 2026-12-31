@@ -360,7 +360,7 @@ export async function translateText(text, options = {}) {
     ["local-endpoint", () => endpointTranslate(t, from, to, cfg, options)],
   ]) {
     try {
-      const out = await fn();
+      const out = await Promise.race([fn(), new Promise((_, reject) => setTimeout(() => reject(new Error("translation-timeout")), 4000))]);
       if (out) { attempts.push({ source, ok: true }); return { ok: true, text: out, from, to, source, attempts }; }
       attempts.push({ source, ok: false, error: "empty result" });
     } catch (err) { attempts.push({ source, ok: false, error: err.message }); }
