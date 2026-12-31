@@ -2,7 +2,7 @@ name: Extract hanaso zip
 on:
   push:
     paths:
-      - 'hanaso-realistic-ai.zip'
+      - 'hanaso-*.zip'
   workflow_dispatch:
 permissions:
   contents: write
@@ -17,9 +17,13 @@ jobs:
       - name: Unzip and publish contents
         run: |
           set -eux
-          if [ ! -f hanaso-realistic-ai.zip ]; then echo 'zip not present, nothing to do'; exit 0; fi
+          shopt -s nullglob
+          zips=(hanaso-*.zip)
+          if [ ${#zips[@]} -eq 0 ]; then echo 'zip not present, nothing to do'; exit 0; fi
+          ZIP="${zips[0]}"
+          echo "ZIP=$ZIP"
           rm -rf /tmp/hanaso && mkdir -p /tmp/hanaso
-          unzip -q hanaso-realistic-ai.zip -d /tmp/hanaso
+          unzip -q "$ZIP" -d /tmp/hanaso
           find /tmp/hanaso -maxdepth 2 | head -n 100
           SRC=/tmp/hanaso
           count=$(find /tmp/hanaso -mindepth 1 -maxdepth 1 ! -name __MACOSX | wc -l)
@@ -29,12 +33,12 @@ jobs:
           fi
           echo "SRC=$SRC"
           ls -la "$SRC"
-          rsync -a --exclude '.git/' --exclude '.github/workflows/' --exclude 'hanaso-realistic-ai.zip' --exclude '__MACOSX/' "$SRC"/ ./
-          rm -f hanaso-realistic-ai.zip
+          rsync -a --exclude '.git/' --exclude '.github/workflows/' --exclude 'hanaso-*.zip' --exclude '__MACOSX/' "$SRC"/ ./
+          rm -f "$ZIP"
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -A
           git status --short
           if git diff --cached --quiet; then echo 'no changes'; exit 0; fi
-          git commit -m 'Publish hanaso realistic AI from zip'
+          git commit -m 'Publish hanaso free adaptive profiles from zip'
           git push
