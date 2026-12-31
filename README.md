@@ -10,7 +10,11 @@ Spanish. Built only from existing open data/models — nothing invented.
 3. **JA → ES correction**: speak Japanese → Spanish translation + correction.
 
 ## Stack (seams, swappable)
-- STT: Vosk ES/JA offline (Apache-2.0); Web Speech fallback in browser MVP.
+- STT: Vosk ES/JA offline (Apache-2.0) natively; browser MVP uses Web
+  Speech with Auto ES/JA + n-best confidence/alternatives, or an optional
+  user-configured local Whisper endpoint (whisper.cpp / faster-whisper).
+  Translation fallback: lesson dictionary → on-device browser Translator
+  API → optional local LibreTranslate endpoint. See `docs/speech.md`.
 - TTS: Kokoro-82M via sherpa-onnx (Apache-2.0); speechSynthesis fallback.
 - Conversation: Qwen3 small via llama.cpp (Apache-2.0/MIT), constrained by
   curriculum retrieval; deterministic phrase engine fallback offline.
@@ -34,13 +38,31 @@ MIT. Data licences above apply to imported datasets.
 Original tutors with personality/strictness/voice, multi-step roleplays
 (station, café, meeting, thanks, free talk), JA/kana/ES subtitles with ES
 toggle, immediate correction in Spanish, score/XP, repeat + hint.
-Avatar: procedural 3D tutor on Three.js (MIT, vendored in `vendor/` with
-licence) — viseme lip-sync per kana vowel, blinking, idle motion, no model
-asset to licence. TalkingHead (MIT) seam in `src/avatar.js` can swap in a
-licence-verified CC0 GLB later. Call UI is deliberately simple: start-screen
+Avatar: realistic CC0 MPFB/MakeHuman tutor (`assets/tutor.glb`, ~1.3 MB,
+from TalkingHead's CC0 example; rebuild via `scripts/build-avatar.mjs`) on
+Three.js (MIT, vendored in `vendor/`) — Oculus-viseme lip-sync per kana
+vowel, ARKit blinking/smile, head/gaze idle motion, per-tutor tints. Call UI is deliberately simple: start-screen
 tutor/topic picker, then one big talk button + write zone, JA/kana/ES
 captions, correction card, hint/repeat. The coach (`src/coach.js`) answers
 the user's actual question first (identity, small talk, time, name memory,
 how-do-you-say / what-does-it-mean from the lesson), then steers to the
 goal; unknown questions are admitted, never invented or answered with a
 drill prompt. Gate: `node --test` + `scripts/human-e2e.sh` (Playwright).
+
+## Conversation breadth + optional free AI backend
+Offline (`src/conversation.js`): ~90-phrase phrasebook across 15 topics
+(greetings, family, food, travel, work, weather, shopping, health,
+feelings, hobbies…) plus intents in Spanish, Japanese and romaji — tutor
+questions, user statements with memory (city, job, age, likes), feelings,
+Japan facts, learning Japanese (hiragana/kanji/particles/JLPT), topic
+control ("hablemos de comida", "otro tema", topic chips in the call) and
+coherent follow-ups (pending question, sí/no, "¿y tú?"). Live data
+(weather/news) is admitted as unavailable offline, never invented.
+
+Optional AI (`src/ai.js`, start-screen ⚙️): any OpenAI-compatible chat
+endpoint — Ollama local preset (`http://localhost:11434/v1`, free; run
+`ollama serve` with `OLLAMA_ORIGINS=*` for browser access) or a custom
+base URL/model/key. The key is stored only in the browser and sent only
+to the configured endpoint. The model must reply `{ja,kana,es,
+correction_es}` JSON; drill scoring and controls stay deterministic, and
+any AI error/timeout/invalid reply falls back to the offline coach.

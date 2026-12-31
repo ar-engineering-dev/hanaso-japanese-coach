@@ -4,12 +4,14 @@
 // An LLM provider can replace this behind the same turn contract:
 // {ja,kana,es,correction_es,score,xp,answered,next_prompt,hint,done}
 import { findPhrase, scenarioTurn, shadowScore } from "./core.js";
+import { PHRASEBOOK, WORDS, matchConversation } from "./conversation.js";
 
 const fold = s => (s || "").toLowerCase().normalize("NFD")
   .replace(/[\u0300-\u036f]/g, "").replace(/[¿?¡!.,;:]/g, " ").replace(/\s+/g, " ").trim();
 
-export function createCoach({ phrases = [], tutor, scenario, now = () => new Date() }) {
-  const state = { step: 0, userName: null, turns: 0, last: null };
+export function createCoach({ phrases = [], tutor, scenario, now = () => new Date(), ai = null }) {
+  const state = { step: 0, userName: null, turns: 0, last: null, pending: null,
+    topic: null, phraseIdx: 0, history: [], lastUser: "" };
   const steps = scenario?.steps || [];
   const goalPrompt = () => steps[state.step]
     ? `Ahora practica: «${steps[state.step]}».` : "Escenario completado. ¿Otra vez o conversación libre?";
@@ -17,11 +19,15 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
     const r = { ok: true, ja, kana, es, correction_es: null, score: null, xp: 0,
       answered: true, done: false, hint: steps[state.step] || null,
       next_prompt: goalPrompt(), ...extra };
-    state.last = r; state.turns++; return r;
+    if (extra.pending !== undefined) state.pending = extra.pending;
+    state.last = r; state.turns++;
+    if (state.lastUser) { state.history.push({ role: "user", content: state.lastUser },
+      { role: "assistant", content: r.es }); state.history = state.history.slice(-24); }
+    return r;
   };
 
   function answer(raw) {
-    const q = fold(raw), heard = (raw || "").trim();
+    const q = fold(raw), heard = (raw || "").trim(); state.lastUser = heard;
     if (!q) return turn("もう一度お願いします", "もういちど おねがいします",
       "No te he oído. Habla o escribe algo.", { answered: false });
 
@@ -39,7 +45,7 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
 
     // Memory: "me llamo X" / "soy X"
     let m = q.match(/^(?:me llamo|mi nombre es|soy) ([a-z]+)$/);
-    if (m && !/^(de|tu|el|la|un|una)$/.test(m[1])) {
+    if (m && !/^(de|tu|el|la|un|una|programador|programadora|profesor|profesora|medico|medica|ingeniero|ingeniera|estudiante|cocinero|cocinera)$/.test(m[1])) {
       state.userName = m[1][0].toUpperCase() + m[1].slice(1);
       return turn(`${state.userName}さん、よろしくお願いします`,
         `${state.userName}さん、よろしく おねがいします`,
@@ -58,14 +64,14 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
         `${tutor.intro_es} Te corrijo en español y practicamos hablando.`);
     if (/que tal|como estas|como va|como te va/.test(q))
       return turn("元気です、ありがとう。あなたは？", "げんきです、ありがとう。あなたは？",
-        "Estoy bien, gracias. ¿Y tú? En japonés: げんきです (genki desu).");
+        "Estoy bien, gracias. ¿Y tú? En japonés: げんきです (genki desu).", { pending: "how_are_you" });
     if (/de donde eres|donde vives|donde eres/.test(q))
       return turn("京都から来ました", "きょうとから きました",
         tutor.id === "yuki" ? "Soy de Kioto, como te dije al presentarme."
           : `Soy ${tutor.name}, tu tutor de japonés en esta llamada.`);
     if (/^(hola|buenas|buenos dias|buenas tardes|konnichiwa|こんにちは)$/.test(q))
       return turn("こんにちは！元気ですか", "こんにちは！げんきですか",
-        "¡Hola! ¿Qué tal? Repite: こんにちは (konnichiwa).");
+        "¡Hola! ¿Qué tal? Repite: こんにちは (konnichiwa).", { pending: "how_are_you" });
     if (/^(gracias|muchas gracias|arigato|ありがとう.*)$/.test(q) && steps[state.step] !== "Gracias")
       return turn("どういたしまして", "どういたしまして", "De nada. どういたしまして (dōitashimashite).");
     if (/adios|hasta luego|chao|sayonara|さようなら/.test(q))
@@ -96,18 +102,26 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
     // "How do you say X in Japanese?" / "What does X mean?"
     m = q.match(/como se dice (.+?)(?: en japones)?$/);
     if (m) {
+      const word = WORDS[m[1]] || WORDS[Object.keys(WORDS).find(k => fold(k) === m[1])];
+      if (word) return turn(word, word, `«${m[1]}» se dice ${word}.`);
+      const pb = PHRASEBOOK.find(x => fold(x.es) === m[1]) ||
+        PHRASEBOOK.find(x => fold(x.es).includes(m[1]));
+      if (pb) return turn(pb.ja, pb.kana, `«${pb.es}» se dice ${pb.kana}. Repítelo conmigo.`);
       const p = findPhrase(phrases, m[1]) ||
         phrases.find(x => (x.vocab || []).some(v => fold(v.es) === fold(m[1])));
       const v = p?.vocab?.find(v => fold(v.es) === fold(m[1]));
       if (v) return turn(v.ja, v.ja, `«${m[1]}» se dice ${v.ja}.`);
       if (p) return turn(p.ja, p.kana, `«${p.es}» se dice ${p.kana}. Repítelo conmigo.`);
       return turn("まだ習っていません", "まだ ならっていません",
-        `«${m[1]}» no está en la lección todavía; no te lo invento. Prueba con una frase del objetivo.`,
+        `«${m[1]}» no está en mi fraseario todavía; no te lo invento. Prueba con comida, viaje, familia… o activa un backend IA en ajustes.`,
         { answered: false });
     }
     m = heard.match(/qu[eé] significa\s+(.+?)[?¿]*$/i);
     if (m) {
+      const w = Object.entries(WORDS).find(([, v]) => v === m[1].trim());
+      if (w) return turn(w[1], w[1], `${w[1]} significa «${w[0]}».`);
       const p = phrases.find(x => x.kana === m[1].trim() || x.ja === m[1].trim()) ||
+        PHRASEBOOK.find(x => x.kana.replace(/\s/g, "") === m[1].trim().replace(/\s/g, "") || x.ja === m[1].trim()) ||
         phrases.find(x => shadowScore(x.kana, m[1].trim()) > 0.8);
       if (p) return turn(p.ja, p.kana, `${p.kana} significa «${p.es}».`);
       return turn("分かりません", "わかりません",
@@ -119,11 +133,42 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
     if (known) return turn(known.ja, known.kana,
       `«${known.es}» en japonés es ${known.kana}.`);
 
-    // Honest fallback: admit, offer the drill — never fake an answer.
+    if (/^(que|como|donde|cuando|por que|quien|cuanto|cual)\b/.test(q)) state.pending = null;
+    // Broad conversation: topics, feelings, family, work, Japan, learning…
+    const conv = matchConversation({ raw: heard, q, state, tutor, now });
+    if (conv) return turn(conv.ja, conv.kana, conv.es,
+      { answered: conv.answered !== false, pending: conv.pending,
+        topic: conv.topic, slow: conv.slow, fast: conv.fast });
+
+    const knownPb = PHRASEBOOK.find(x => fold(x.es) === q);
+    if (knownPb) return turn(knownPb.ja, knownPb.kana,
+      `«${knownPb.es}» en japonés es ${knownPb.kana}.`);
+
+    // Honest fallback: admit, offer topics — never fake an answer.
     return turn("すみません、まだ分かりません", "すみません、まだ わかりません",
-      "Eso no lo sé responder aún en esta lección, y no quiero inventármelo. " +
-      "Pregúntame quién soy, qué tal, cómo se dice algo de la lección, o practica el objetivo.",
+      "Eso no lo sé responder aún sin conexión, y no quiero inventármelo. " +
+      "Puedo hablar de comida, viajes, familia, trabajo, aficiones, clima o sentimientos: di «hablemos de viaje». " +
+      "Para conversación libre total, activa Ollama u otro backend IA en ajustes.",
       { answered: false });
   }
-  return { answer, state, goalPrompt };
+  // Hybrid: configured AI answers free conversation; drill scoring and
+  // controls stay deterministic; any AI failure falls back to offline.
+  async function answerAsync(raw) {
+    const q = fold(raw), heard = (raw || "").trim();
+    if (!ai?.enabled || !q) return answer(raw);
+    const targetEs = steps[state.step];
+    const target = targetEs && findPhrase(phrases, targetEs);
+    const isDrill = target && (findPhrase([target], heard) || shadowScore(target.kana, heard) >= 0.4);
+    if (isDrill || /^(repite|otra vez|mas despacio|despacio|ayuda)/.test(q)) return answer(raw);
+    let m = q.match(/^(?:me llamo|mi nombre es) ([a-z]+)$/);
+    if (m) state.userName = m[1][0].toUpperCase() + m[1].slice(1);
+    if ((m = q.match(/(?:vivo en|soy de) (.+)$/))) state.city = m[1];
+    if ((m = q.match(/me gusta(?:n)? (.+)$/))) state.likes = m[1];
+    const r = await ai.ask({ tutor, scenario, history: state.history, text: heard, state });
+    if (!r.ok) return { ...answer(raw), ai_error: r.error, source: "offline-fallback" };
+    state.lastUser = heard; state.pending = null;
+    return turn(r.turn.ja || r.turn.kana || "はい", r.turn.kana || r.turn.ja || "はい",
+      r.turn.es, { correction_es: r.turn.correction_es, source: "ai" });
+  }
+  return { answer, answerAsync, state, goalPrompt };
 }

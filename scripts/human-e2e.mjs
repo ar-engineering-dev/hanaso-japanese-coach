@@ -5,7 +5,7 @@ import http from "node:http"; import fs from "node:fs"; import path from "node:p
 import { fileURLToPath } from "node:url";
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { chromium } = await import(process.env.PLAYWRIGHT_CORE || "playwright-core");
-const MIME = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json" };
+const MIME = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".glb": "model/gltf-binary" };
 const server = http.createServer((req, res) => {
   const f = path.join(root, req.url === "/" ? "index.html" : req.url.split("?")[0]);
   if (!f.startsWith(root) || !fs.existsSync(f)) { res.writeHead(404); return res.end(); }
@@ -25,8 +25,16 @@ const browser = await chromium.launch({
 const page = await browser.newPage({ viewport: { width: 390, height: 760 } });
 page.setDefaultTimeout(20000);
 // Headless gate has no TTS voices; lip-sync is asserted, audio is not.
+// Fake SpeechRecognition: Japanese n-best heard while listening in Spanish,
+// so the UI must show confidence + alternatives + retry-in-Japanese.
 await page.addInitScript(() => { Object.defineProperty(window, "speechSynthesis",
-  { value: { speak() {}, cancel() {} } }); });
+  { value: { speak() {}, cancel() {} } });
+  window.SpeechRecognition = class {
+    start() { setTimeout(() => this.onresult({ resultIndex: 0, results: [
+      Object.assign([{ transcript: "こんにちは", confidence: 0.92 },
+        { transcript: "hola", confidence: 0.4 }], { isFinal: true })] }), 10); }
+    stop() {} abort() {}
+  }; });
 page.on("pageerror", e => check("no page errors", false, String(e)));
 await page.goto(url);
 check("start screen picker", await page.locator("#startCall").isVisible());
@@ -36,6 +44,14 @@ check("call screen: talk button + write zone",
   await page.locator("#talk").isVisible() && await page.locator("#text").isVisible());
 check("3D avatar mounted", await page.evaluate(() =>
   window.__hanaso.avatar?.mode === "threejs-3d"));
+// Realistic CC0 GLB must actually load (not just mount an empty canvas).
+await page.evaluate(() => window.__hanaso.avatar.ready);
+check("CC0 avatar model loaded", await page.evaluate(() =>
+  !window.__hanaso.avatar.error), await page.evaluate(() => window.__hanaso.avatar.error || ""));
+await page.waitForTimeout(600);
+const stageBox = await page.evaluate(() => { const r = document.getElementById("stage").getBoundingClientRect();
+  return { x: r.x, y: r.y + scrollY, width: r.width, height: r.height }; });
+await page.screenshot({ path: shot("01-call.png"), clip: stageBox, fullPage: true });
 
 async function ask(text) {
   await page.fill("#text", text); await page.press("#text", "Enter");
@@ -76,6 +92,41 @@ await page.screenshot({ path: shot("02-speaking.png") });
 r = await ask("¿dónde está la estación?");
 check("drill scores", await page.evaluate(() =>
   /%/.test(document.getElementById("fix").textContent)));
+
+// Speech: auto ja/es mismatch shows heard+confidence, n-best chips, retry.
+check("lang mode starts Auto", /Auto/.test(await page.locator("#langMode").textContent()));
+await page.click("#talk"); await page.waitForTimeout(300);
+const heard = await page.locator("#heard").textContent();
+const chips = await page.locator("#alts button").allTextContents();
+check("heard shows transcript + confidence", /こんにちは/.test(heard) && /92%/.test(heard), heard);
+check("alternatives + retry-in-Japanese chips",
+  chips.some(c => /hola/.test(c)) && chips.some(c => /Repetir en japonés/.test(c)), chips.join(" | "));
+await page.locator("#alts button").first().click(); await page.waitForTimeout(200);
+check("picking alternative answers coherently",
+  /Hola/.test(await page.locator("#es").textContent()));
+
+// Translation fallback: lesson dictionary, labelled with its source.
+await page.fill("#text", "gracias"); await page.click("#translate");
+await page.waitForTimeout(200);
+const fix = await page.locator("#fix").textContent();
+check("translate ES->JA via lesson", /ありがとうございます/.test(fix) && /lección/.test(fix), fix);
+await page.fill("#text", "quiero un cohete"); await page.click("#translate");
+await page.waitForTimeout(200);
+check("untranslatable admitted, not invented",
+  /Sin ruta gratuita/.test(await page.locator("#fix").textContent()));
+
+// Local endpoint config: localhost http saved, remote http rejected.
+await page.click("#speechCfg summary");
+await page.fill("#cfgStt", "http://localhost:8080/inference");
+await page.locator("#cfgStt").dispatchEvent("change"); await page.waitForTimeout(100);
+check("whisper endpoint config saved", await page.evaluate(() =>
+  window.__hanaso.speechCfg.sttEndpoint === "http://localhost:8080/inference"));
+await page.fill("#cfgStt", "http://example.com/inference");
+await page.locator("#cfgStt").dispatchEvent("change"); await page.waitForTimeout(100);
+check("remote http endpoint rejected", await page.evaluate(() =>
+  window.__hanaso.speechCfg.sttEndpoint === "" &&
+  /no guardado/.test(document.getElementById("cfgMsg").textContent)));
+await page.screenshot({ path: shot("03-speech.png") });
 await browser.close(); server.close();
 fs.writeFileSync(shot("result.txt"),
   `${new Date().toISOString()} ${fails.length ? "FAIL " + fails.join(",") : "ALL PASS"}\n`);

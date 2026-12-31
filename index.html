@@ -29,8 +29,17 @@ h1{margin:8px 0 0;font-size:34px}.sub{opacity:.78;margin:0}
 @keyframes pulse{50%{filter:brightness(1.35)}}
 #write{display:flex;gap:8px}#text{flex:1;min-width:0;padding:14px 18px}
 #go{background:#fff;padding:14px 20px;font-weight:700;cursor:pointer}
-.small{display:flex;gap:8px;justify-content:center}
+.small{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 .small button{background:#252c4d;color:#fff;padding:10px 16px;cursor:pointer}
+#heard{opacity:.85;font-size:14px;text-align:center;min-height:1.2em}
+#alts{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+#alts:empty{display:none}
+#alts button{background:#fff;color:#12172e;padding:10px 14px;cursor:pointer;font-weight:700}
+#alts button.retry{background:#ffd43b}
+details{font-size:14px;opacity:.95}details summary{cursor:pointer;text-align:center;opacity:.75}
+.cfg{display:grid;gap:8px;margin-top:10px}
+.cfg label{display:grid;gap:4px}.cfg input,.cfg select{padding:10px 14px;border:0;border-radius:999px;font:inherit}
+.cfg .row{display:flex;gap:8px;align-items:center}#cfgMsg{color:#ffd43b;min-height:1.2em}
 </style>
 
 <main id="start">
@@ -38,6 +47,21 @@ h1{margin:8px 0 0;font-size:34px}.sub{opacity:.78;margin:0}
   <p class="sub">Videollamada con tu tutor de japonés. Habla o escribe en español: te responde a lo que preguntas y te corrige.</p>
   <h2>1. Tutor</h2><div class="cards" id="tutors"></div>
   <h2>2. Tema</h2><div class="cards" id="scenarios"></div>
+  <h2>3. IA de conversación (opcional, gratis)</h2>
+  <details id="aiCfg"><summary>⚙️ Backend IA: offline, Ollama local u OpenAI-compatible</summary>
+    <div class="cfg">
+      <label>Backend <select id="aiProvider">
+        <option value="off">Sin IA — tutor offline (temas e intenciones)</option>
+        <option value="ollama">Ollama local (gratis, en tu equipo)</option>
+        <option value="custom">OpenAI-compatible (URL propia)</option></select></label>
+      <label>URL base <input id="aiBase" placeholder="http://localhost:11434/v1" autocomplete="off"></label>
+      <label>Modelo <input id="aiModel" placeholder="qwen2.5:7b" autocomplete="off"></label>
+      <label>Clave API (solo si tu servidor la exige; se guarda solo en este navegador)
+        <input id="aiKey" type="password" autocomplete="off"></label>
+      <div id="aiMsg"></div>
+      <p style="margin:0;opacity:.75">Con Ollama: <code>ollama serve</code> y permite este origen
+      (<code>OLLAMA_ORIGINS=*</code>). Si la IA no responde, el tutor offline contesta igual.</p>
+    </div></details>
   <button id="startCall">📹 Empezar videollamada</button>
 </main>
 
@@ -51,26 +75,79 @@ h1{margin:8px 0 0;font-size:34px}.sub{opacity:.78;margin:0}
   </section>
   <section id="panel">
     <button id="talk">🎙️ Hablar</button>
+    <div id="heard" aria-live="polite"></div>
+    <div id="alts"></div>
     <div id="write"><input id="text" placeholder="…o escribe aquí (ej.: ¿quién eres?)">
       <button id="go">Enviar</button></div>
+    <div class="small" id="topics">
+      <button data-topic="comida">🍣 Comida</button><button data-topic="viaje">✈️ Viaje</button>
+      <button data-topic="familia">👨‍👩‍👧 Familia</button><button data-topic="trabajo">💼 Trabajo</button>
+      <button data-topic="aficiones">🎵 Aficiones</button><button data-topic="clima">🌤️ Clima</button>
+      <button data-topic="sentimientos">💬 Sentimientos</button>
+    </div>
     <div class="small">
+      <button id="langMode" title="Idioma de escucha">🌐 Auto ES/JA</button>
+      <button id="translate">Traducir</button>
       <button id="subs">Subtítulos ES</button><button id="again">🔁 Repetir</button>
       <button id="hint">💡 Pista</button><button id="end">Terminar</button>
     </div>
+    <details id="speechCfg">
+      <summary>⚙️ Voz local (Whisper) y traducción local — opcional, gratis</summary>
+      <div class="cfg">
+        <label>Endpoint Whisper local
+          <input id="cfgStt" placeholder="http://localhost:8080/inference" autocomplete="off"></label>
+        <label>Protocolo
+          <select id="cfgProto"><option value="whisper-cpp">whisper.cpp (/inference)</option>
+          <option value="openai">Compatible OpenAI (faster-whisper…)</option></select></label>
+        <label>Modelo (solo si tu servidor lo exige)
+          <input id="cfgModel" placeholder="p. ej. Systran/faster-whisper-small" autocomplete="off"></label>
+        <label class="row"><input type="checkbox" id="cfgPrefer">
+          Usar Whisper local en vez de la voz del navegador</label>
+        <label>Endpoint de traducción local (LibreTranslate)
+          <input id="cfgTranslate" placeholder="http://localhost:5000/translate" autocomplete="off"></label>
+        <div id="cfgMsg"></div>
+      </div>
+    </details>
   </section>
 </main>
 
 <script type="module">
 import { TUTORS, SCENARIOS } from "./src/core.js";
 import { createCoach } from "./src/coach.js";
+import { AI_PRESETS, createAiClient, loadAiConfig, saveAiConfig } from "./src/ai.js";
 import { createAvatar3D } from "./src/avatar3d.js";
 import { visemeTrack } from "./src/avatar.js";
-import { webSpeechInput } from "./src/seams.js";
+import { webSpeechInput, transcribeAudio, recordAudio, translateText,
+  loadSpeechConfig, saveSpeechConfig } from "./src/seams.js";
 
 const $ = id => document.getElementById(id);
 const phrases = await (await fetch("./data/sample.json")).json();
 let tutor = TUTORS[0], scenario = SCENARIOS[0], coach = null, avatar = null;
 let xp = +localStorage.hanasoXp || 0, showEs = true, slow = false, last = null, t0 = 0, timer = null;
+let speechCfg = loadSpeechConfig(), lastHeard = "", recorder = null, lastSpeech = null;
+const LANG_LABEL = { auto: "🌐 Auto ES/JA", es: "🇪🇸 Escuchar ES", ja: "🇯🇵 Escuchar JA" };
+function renderLangMode() { $("langMode").textContent = LANG_LABEL[speechCfg.mode]; }
+function persistCfg(patch) {
+  const { config, errors } = saveSpeechConfig({ ...speechCfg, ...patch });
+  speechCfg = config; renderLangMode();
+  $("cfgMsg").textContent = errors.length
+    ? "⚠️ " + errors.join("; ") + " (no guardado)" : "Guardado en este navegador.";
+  return errors;
+}
+function renderCfg() {
+  $("cfgStt").value = speechCfg.sttEndpoint; $("cfgProto").value = speechCfg.sttProtocol;
+  $("cfgModel").value = speechCfg.sttModel; $("cfgPrefer").checked = speechCfg.preferLocalStt;
+  $("cfgTranslate").value = speechCfg.translateEndpoint; renderLangMode();
+}
+renderCfg();
+$("langMode").onclick = () => persistCfg({ mode:
+  speechCfg.mode === "auto" ? "es" : speechCfg.mode === "es" ? "ja" : "auto" });
+for (const [id, key, get] of [["cfgStt", "sttEndpoint", e => e.target.value],
+    ["cfgProto", "sttProtocol", e => e.target.value],
+    ["cfgModel", "sttModel", e => e.target.value],
+    ["cfgPrefer", "preferLocalStt", e => e.target.checked],
+    ["cfgTranslate", "translateEndpoint", e => e.target.value]])
+  $(id).onchange = e => persistCfg({ [key]: get(e) });
 
 function cards(el, items, get, label, sub, on) {
   el.innerHTML = "";
@@ -107,10 +184,30 @@ function speak(kana) {
     u.lang = "ja-JP"; u.rate = slow ? 0.7 : tutor.rate; u.pitch = tutor.pitch;
     speechSynthesis.speak(u); } catch {}
 }
-function ask(text) { if (text.trim()) show(coach.answer(text)); }
+let aiCfg = loadAiConfig(localStorage);
+function renderAiCfg() { $("aiProvider").value = aiCfg.provider;
+  $("aiBase").value = aiCfg.baseUrl; $("aiModel").value = aiCfg.model; $("aiKey").value = aiCfg.apiKey;
+  $("aiMsg").textContent = aiCfg.provider === "off"
+    ? "Tutor offline: muchos temas sin conexión." : `IA activa: ${aiCfg.model} en ${aiCfg.baseUrl} (fallback offline si falla).`; }
+renderAiCfg();
+$("aiProvider").onchange = e => { const pr = AI_PRESETS[e.target.value];
+  aiCfg = saveAiConfig(localStorage, { provider: e.target.value,
+    baseUrl: pr.baseUrl || aiCfg.baseUrl, model: pr.model || aiCfg.model, apiKey: aiCfg.apiKey });
+  renderAiCfg(); };
+for (const [id, key] of [["aiBase", "baseUrl"], ["aiModel", "model"], ["aiKey", "apiKey"]])
+  $(id).onchange = e => { aiCfg = saveAiConfig(localStorage, { ...aiCfg, [key]: e.target.value }); renderAiCfg(); };
+document.querySelectorAll("#topics button").forEach(b =>
+  b.onclick = () => ask(`Hablemos de ${b.dataset.topic}`));
+async function ask(text) {
+  if (!text.trim() || !coach) return;
+  $("fix").textContent = "💭 Pensando…";
+  const r = await coach.answerAsync(text);
+  show(r);
+  if (r.ai_error) $("fix").textContent = `⚠️ IA no disponible (${r.ai_error}); respuesta offline.`;
+}
 
 $("startCall").onclick = () => {
-  coach = createCoach({ phrases, tutor, scenario });
+  coach = createCoach({ phrases, tutor, scenario, ai: createAiClient(aiCfg) });
   $("start").style.display = "none"; $("call").style.display = "flex";
   $("tutorName").textContent = tutor.name;
   avatar?.dispose(); avatar = createAvatar3D($("avatar3d"), tutor.id);
@@ -126,13 +223,83 @@ $("end").onclick = () => { clearInterval(timer); avatar?.stop();
   $("call").style.display = "none"; $("start").style.display = "flex"; renderStart(); };
 $("go").onclick = () => { ask($("text").value); $("text").value = ""; };
 $("text").onkeydown = e => { if (e.key === "Enter") $("go").click(); };
+const pct = c => c == null ? "" : ` · confianza ${Math.round(c * 100)}%`;
+function useHeard(text) { lastHeard = text; $("alts").innerHTML = ""; ask(text); }
+function showSpeechResult(r) {
+  lastSpeech = r; lastHeard = r.transcript;
+  const src = r.source === "whisper-endpoint" ? "Whisper local" : "voz del navegador";
+  $("heard").textContent = `🎧 «${r.transcript}» (${src}, ${r.lang.toUpperCase()}${pct(r.confidence)})`;
+  $("alts").innerHTML = "";
+  if (!r.needsChoice) { ask(r.transcript); return; }
+  // Low confidence or wrong-language script: let the user pick the n-best
+  // alternative or re-listen in the other language — never guess silently.
+  $("heard").textContent += r.mismatch
+    ? " — parece el otro idioma, ¿era esto?" : " — no estoy seguro, ¿era esto?";
+  for (const a of r.alternatives.slice(0, 4)) {
+    const b = document.createElement("button");
+    b.textContent = a.transcript + pct(a.confidence);
+    b.onclick = () => useHeard(a.transcript); $("alts").append(b);
+  }
+  if (r.retryLang) {
+    const b = document.createElement("button"); b.className = "retry";
+    b.textContent = `↻ Repetir en ${r.retryLang === "ja" ? "japonés 🇯🇵" : "español 🇪🇸"}`;
+    b.onclick = () => { persistCfg({ mode: r.retryLang }); $("alts").innerHTML = "";
+      $("talk").click(); };
+    $("alts").append(b);
+  }
+}
+function talkError(err) {
+  $("fix").textContent = err?.code === "not-allowed"
+    ? "Micrófono bloqueado: dale permiso en el navegador o escribe abajo."
+    : err?.code === "unreachable" || err?.code === "http"
+      ? `Whisper local no responde (${err.message}). Revisa el endpoint en ⚙️ o escribe.`
+      : "No te he oído; inténtalo otra vez, cambia 🌐 idioma o escribe.";
+}
+async function listenLocal() {
+  if (recorder) { // second tap: stop + transcribe
+    const rec = recorder; recorder = null;
+    $("talk").textContent = "⏳ Transcribiendo en local…";
+    try {
+      const blob = await rec.stop();
+      showSpeechResult(await transcribeAudio(blob, speechCfg,
+        { lang: speechCfg.mode, filename: rec.mimeType.includes("mp4") ? "audio.mp4" : "audio.webm" }));
+    } catch (err) { talkError(err); }
+    $("talk").classList.remove("listening"); $("talk").textContent = "🎙️ Hablar";
+    return;
+  }
+  try { recorder = await recordAudio(); }
+  catch (err) { talkError(err); return; }
+  $("talk").classList.add("listening");
+  $("talk").textContent = "🔴 Grabando para Whisper local… toca para parar";
+}
 $("talk").onclick = async () => {
-  const s = webSpeechInput("es-ES");
-  if (!s) { $("fix").textContent = "Este navegador no tiene reconocimiento de voz; escribe abajo."; $("text").focus(); return; }
+  $("alts").innerHTML = "";
+  const s = webSpeechInput({ lang: speechCfg.mode, expected: "es", phrases });
+  if ((speechCfg.preferLocalStt && speechCfg.sttEndpoint) || (!s && speechCfg.sttEndpoint))
+    return listenLocal();
+  if (!s) { $("fix").textContent =
+    "Este navegador no tiene reconocimiento de voz; escribe abajo o configura Whisper local en ⚙️.";
+    $("text").focus(); return; }
   $("talk").classList.add("listening"); $("talk").textContent = "🔴 Escuchando… habla ahora";
-  try { ask(await s.listen()); }
-  catch { $("fix").textContent = "No te he oído; inténtalo otra vez o escribe."; }
+  try {
+    showSpeechResult(await s.listen({ onInterim: t => $("heard").textContent = `🎧 ${t}…` }));
+  } catch (err) { talkError(err); }
   $("talk").classList.remove("listening"); $("talk").textContent = "🎙️ Hablar";
+};
+$("translate").onclick = async () => {
+  const text = $("text").value.trim() || lastHeard;
+  if (!text) { $("fix").textContent = "Escribe o di algo primero y luego pulsa Traducir."; return; }
+  $("fix").textContent = "🌐 Traduciendo…";
+  const r = await translateText(text, { phrases, config: speechCfg });
+  const src = { lesson: "lección", "browser-translator": "traductor del navegador (en el dispositivo)",
+    "local-endpoint": "tu servidor local" }[r.source];
+  if (r.ok) {
+    $("fix").textContent = `🌐 ${r.from.toUpperCase()}→${r.to.toUpperCase()} (${src}): ${r.text}` +
+      (r.kana && r.kana !== r.text ? ` (${r.kana})` : "");
+    $("text").value = r.text;
+  } else $("fix").textContent =
+    "🌐 Sin ruta gratuita para eso: no está en la lección, este navegador no trae traductor " +
+    "en el dispositivo y no hay servidor local en ⚙️. No me lo invento.";
 };
 $("subs").onclick = () => { showEs = !showEs; if (last) show({ ...last, xp: 0 }); };
 $("again").onclick = () => last && speak(last.kana);
@@ -140,5 +307,6 @@ $("hint").onclick = () => { const h = coach?.goalPrompt();
   if (h) $("fix").textContent = "💡 " + h; };
 // E2E hook: lets the human-like gate assert lip-sync actually moves.
 window.__hanaso = { get avatar() { return avatar; }, get coach() { return coach; },
-  get last() { return last; }, ask };
+  get last() { return last; }, get speech() { return lastSpeech; },
+  get speechCfg() { return speechCfg; }, get aiCfg() { return aiCfg; }, ask };
 </script></html>

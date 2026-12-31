@@ -8,7 +8,7 @@
 | Vosk models ES/JA | Offline STT | Apache-2.0 | Download on demand, not bundled. |
 | Kokoro-82M via sherpa-onnx | Offline TTS ES/JA | Apache-2.0 | Verify exact voice/model card before bundling. |
 | Qwen3 0.6B/1.7B + llama.cpp | Local conversation | Apache-2.0 / MIT | 1.7B sensible on phone; constrained by curriculum. |
-| TalkingHead + CC0 avatar | 3D avatar/lip-sync | MIT / CC0 | Lip-sync modules lack ES/JA: add kana-vowel visemes. Verify avatar licence. https://github.com/met4citizen/TalkingHead |
+| TalkingHead + CC0 avatar | 3D avatar/lip-sync | MIT / CC0 | Avatar verified CC0 in TalkingHead README (MPFB/MakeHuman); bundled optimized as `assets/tutor.glb`. Kana-vowel visemes added in `src/avatar3d.js`. https://github.com/met4citizen/TalkingHead |
 
 Avoid: Piper (GPL-3.0 engine), openWakeWord pretrained models (non-commercial),
 Live2D/MetaHuman/D-ID (proprietary), Tae Kim ES (CC BY-NC-SA, non-commercial).
