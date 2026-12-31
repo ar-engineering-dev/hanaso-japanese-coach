@@ -1,0 +1,26 @@
+name: Aplicar paquete
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extraer y confirmar
+        run: |
+          set -e
+          unzip -l hanaso-videocall-3d.zip
+          rm -rf /tmp/pkg && mkdir -p /tmp/pkg
+          unzip -o hanaso-videocall-3d.zip -d /tmp/pkg
+          entries=$(find /tmp/pkg -mindepth 1 -maxdepth 1 | wc -l)
+          only=$(find /tmp/pkg -mindepth 1 -maxdepth 1 -type d | head -1)
+          if [ "$entries" = "1" ] && [ -n "$only" ]; then cp -a "$only"/. .; else cp -a /tmp/pkg/. .; fi
+          rm -f hanaso-videocall-3d.zip
+          git config user.name "ar-engineering-dev"
+          git config user.email "ar-engineering-dev@users.noreply.github.com"
+          git add -A
+          git status --short
+          git commit -m "Aplicar paquete HANASO videollamada 3D" || echo "Sin cambios"
+          git push
