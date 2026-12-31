@@ -1,0 +1,40 @@
+name: Extract hanaso zip
+on:
+  push:
+    paths:
+      - 'hanaso-realistic-ai.zip'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: extract-hanaso-zip
+  cancel-in-progress: false
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip and publish contents
+        run: |
+          set -eux
+          if [ ! -f hanaso-realistic-ai.zip ]; then echo 'zip not present, nothing to do'; exit 0; fi
+          rm -rf /tmp/hanaso && mkdir -p /tmp/hanaso
+          unzip -q hanaso-realistic-ai.zip -d /tmp/hanaso
+          find /tmp/hanaso -maxdepth 2 | head -n 100
+          SRC=/tmp/hanaso
+          count=$(find /tmp/hanaso -mindepth 1 -maxdepth 1 ! -name __MACOSX | wc -l)
+          if [ "$count" -eq 1 ]; then
+            only=$(find /tmp/hanaso -mindepth 1 -maxdepth 1 ! -name __MACOSX -print -quit)
+            if [ -d "$only" ]; then SRC="$only"; fi
+          fi
+          echo "SRC=$SRC"
+          ls -la "$SRC"
+          rsync -a --exclude '.git/' --exclude '.github/workflows/' --exclude 'hanaso-realistic-ai.zip' --exclude '__MACOSX/' "$SRC"/ ./
+          rm -f hanaso-realistic-ai.zip
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git status --short
+          if git diff --cached --quiet; then echo 'no changes'; exit 0; fi
+          git commit -m 'Publish hanaso realistic AI from zip'
+          git push
