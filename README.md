@@ -34,5 +34,13 @@ MIT. Data licences above apply to imported datasets.
 Original tutors with personality/strictness/voice, multi-step roleplays
 (station, café, meeting, thanks, free talk), JA/kana/ES subtitles with ES
 toggle, immediate correction in Spanish, score/XP, repeat + hint.
-Avatar seam: TalkingHead (MIT) loads only a licence-verified CC0 GLB;
-otherwise animated fallback with kana-viseme track (`src/avatar.js`).
+Avatar: procedural 3D tutor on Three.js (MIT, vendored in `vendor/` with
+licence) — viseme lip-sync per kana vowel, blinking, idle motion, no model
+asset to licence. TalkingHead (MIT) seam in `src/avatar.js` can swap in a
+licence-verified CC0 GLB later. Call UI is deliberately simple: start-screen
+tutor/topic picker, then one big talk button + write zone, JA/kana/ES
+captions, correction card, hint/repeat. The coach (`src/coach.js`) answers
+the user's actual question first (identity, small talk, time, name memory,
+how-do-you-say / what-does-it-mean from the lesson), then steers to the
+goal; unknown questions are admitted, never invented or answered with a
+drill prompt. Gate: `node --test` + `scripts/human-e2e.sh` (Playwright).

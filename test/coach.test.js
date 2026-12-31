@@ -1,0 +1,42 @@
+import test from "node:test"; import assert from "node:assert/strict";
+import fs from "node:fs";
+import { TUTORS, SCENARIOS } from "../src/core.js";
+import { createCoach } from "../src/coach.js";
+import { VISEME_SHAPES } from "../src/avatar3d.js";
+const phrases = JSON.parse(fs.readFileSync(new URL("../data/sample.json", import.meta.url)));
+const mk = () => createCoach({ phrases, tutor: TUTORS[0], scenario: SCENARIOS[0],
+  now: () => new Date(2026, 11, 31, 11, 5) });
+
+test("answers the actual question first (regression: quien eres / que tal)", () => {
+  const c = mk();
+  let r = c.answer("¿quién eres?");
+  assert.match(r.es, /Yuki/); assert.doesNotMatch(r.es, /estación/);
+  assert.equal(r.answered, true); assert.match(r.next_prompt, /practica/i);
+  r = c.answer("¿qué tal?");
+  assert.match(r.es, /Estoy bien/); assert.doesNotMatch(r.es, /estación/);
+  r = c.answer("hola"); assert.match(r.es, /Hola/);
+  r = c.answer("¿de dónde eres?"); assert.match(r.es, /Kioto/);
+  r = c.answer("¿qué hora es?"); assert.match(r.es, /11:05/);
+});
+test("memory, how-do-you-say, meaning, honest unknown", () => {
+  const c = mk();
+  c.answer("me llamo Alberto");
+  assert.match(c.answer("¿cómo me llamo?").es, /Alberto/);
+  assert.match(c.answer("¿cómo se dice gracias en japonés?").kana, /ありがとう/);
+  assert.match(c.answer("¿qué significa ありがとうございます?").es, /Gracias/);
+  const u = c.answer("¿cuál es la capital de Francia?");
+  assert.equal(u.answered, false); assert.match(u.es, /no quiero inventármelo/);
+  assert.doesNotMatch(u.es, /París/);
+});
+test("drill still scores and advances only on attempt", () => {
+  const c = mk();
+  let r = c.answer("hola"); assert.equal(c.state.step, 1); assert.ok(r.score >= 0.95);
+  r = c.answer("¿dónde está la estación?");
+  assert.equal(c.state.step, 2); assert.match(r.kana, /えき/);
+  r = c.answer("gracias"); assert.equal(r.done, true); assert.ok(r.xp > 0);
+});
+test("viseme mouth shapes differ visibly per vowel", () => {
+  assert.ok(VISEME_SHAPES.a[0] > VISEME_SHAPES.i[0] * 3); // a open, i flat
+  assert.ok(VISEME_SHAPES.i[1] > VISEME_SHAPES.u[1] * 2); // i wide, u narrow
+  assert.equal(VISEME_SHAPES.o[2], 1); assert.ok(VISEME_SHAPES.rest[0] < 0.1);
+});

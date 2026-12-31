@@ -1,0 +1,11 @@
+PASS start screen picker 
+PASS call screen: talk button + write zone 
+PASS 3D avatar mounted 
+PASS quien eres -> identity, not station drill Soy Yuki, de Kioto. Practicamos despacio, sin presión. Te corrijo en español y practicamos hablando.
+PASS que tal -> wellbeing Estoy bien, gracias. ¿Y tú? En japonés: げんきです (genki desu).
+PASS remembers name Te llamas Alberto.
+PASS how-do-you-say ありがとう
+PASS unknown admitted, not invented Eso no lo sé responder aún en esta lección, y no quiero inventármelo. Pregúntame quién soy, qué tal, cómo se dice algo de la lección, o practica el objetivo.
+PASS lip-sync mouth moves over time spread=0.54 min=0.06 max=0.60
+PASS avatar canvas pixels change while speaking 80568 vs 79510 bytes
+PASS drill scores 

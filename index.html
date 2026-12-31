@@ -1,49 +1,144 @@
-<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>HANASŌ — tutor japonés</title><style>
+<!doctype html><html lang="es"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HANASŌ — tutor japonés</title>
+<style>
 *{box-sizing:border-box}body{margin:0;font-family:system-ui;background:#080a16;color:#fff}
-.call{min-height:100dvh;display:flex;flex-direction:column;background:radial-gradient(circle at 50% 25%,#34406f,#080a16 65%)}
-.top{display:flex;justify-content:space-between;padding:16px}.badge{background:#ffffff22;padding:6px 10px;border-radius:999px}
-.stage{flex:1;display:grid;place-items:center;text-align:center;padding:12px}
-.avatar{width:min(62vw,300px);aspect-ratio:1;border-radius:50%;background:linear-gradient(145deg,#ffd6c9,#ff9eb5);display:grid;place-items:center;font-size:130px;box-shadow:0 24px 80px #0008;transition:transform .15s}
-.name{font-size:28px;font-weight:800;margin-top:14px}.sub{opacity:.8}
-.captions{margin:0 14px;background:#000a;border-radius:20px;padding:16px;text-align:center}
-.ja{font-size:34px;font-weight:800}.kana{font-size:20px;opacity:.9}.es{opacity:.75}.fix{color:#8ff0c5;font-weight:700}
-.panel{background:#12172e;padding:14px;border-radius:24px 24px 0 0}
-.row{display:flex;gap:8px;overflow:auto;padding-bottom:10px}button,select,input{font-size:16px;padding:12px;border-radius:999px;border:0}
-.chip{background:#252c4d;color:#fff;white-space:nowrap}.chip.on{background:#ff5d8f}
-.controls{display:flex;gap:8px}input{flex:1;min-width:0}.mic{background:#ff5d8f;color:#fff;font-size:22px}.avatar.speaking{box-shadow:0 0 0 6px #ff5d8f88,0 24px 80px #0008}.dots{letter-spacing:4px;color:#ff8fb3}.send{background:#fff}
-</style><main class="call">
-<div class="top"><b>HANASŌ 話そう</b><span class="badge" id="progress">0 XP</span></div>
-<section class="stage"><div><div class="avatar" id="avatar">👩🏻</div><div class="name" id="tutorName">Yuki</div><div class="sub" id="tutorIntro"></div></div></section>
-<section class="captions"><div class="ja" id="ja">こんにちは</div><div class="kana" id="kana">こんにちは</div><div class="es" id="es">Hola</div><div class="fix" id="fix"></div></section>
-<section class="panel"><div class="row" id="tutors"></div><div class="row" id="scenarios"></div>
-<div class="controls"><button class="mic" id="mic" aria-label="Hablar">🎙️</button><input id="text" placeholder="Habla o escribe en español / japonés"><button class="send" id="go">Enviar</button></div>
-<p class="sub"><span id="goal"></span> <span class="dots" id="dots"></span></p><div class="row"><button class="chip" id="subs">Subtítulos ES</button><button class="chip" id="again">🔁 Repetir</button><button class="chip" id="hint">💡 Pista</button></div></section></main>
+button,input{font:inherit;border:0;border-radius:999px}
+#start{min-height:100dvh;display:flex;flex-direction:column;gap:18px;padding:24px;
+ background:radial-gradient(circle at 50% 20%,#34406f,#080a16 65%)}
+h1{margin:8px 0 0;font-size:34px}.sub{opacity:.78;margin:0}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.card{background:#ffffff14;color:#fff;padding:18px;border-radius:20px;text-align:left;cursor:pointer}
+.card.on{outline:3px solid #ff5d8f}.card b{font-size:20px;display:block}
+#startCall{background:#ff5d8f;color:#fff;padding:18px;font-size:20px;font-weight:800;cursor:pointer}
+#call{display:none;min-height:100dvh;flex-direction:column;
+ background:radial-gradient(circle at 50% 22%,#3a4780,#080a16 68%)}
+.top{display:flex;justify-content:space-between;align-items:center;padding:14px 16px}
+.badge{background:#ffffff22;padding:6px 12px;border-radius:999px}
+#stage{flex:1;position:relative;min-height:300px}
+#avatar3d{position:absolute;inset:0;width:100%;height:100%;display:block}
+#who{position:absolute;left:0;right:0;bottom:2px;text-align:center;text-shadow:0 2px 12px #000}
+#who b{font-size:26px}#status{opacity:.85}
+#captions{margin:8px 14px;background:#000b;border-radius:20px;padding:14px;text-align:center}
+#ja{font-size:30px;font-weight:800}#kana{font-size:19px;opacity:.92}
+#es{opacity:.8;margin-top:4px}#fix{color:#8ff0c5;font-weight:700;min-height:1.2em}
+#next{opacity:.75;font-size:14px}
+#panel{background:#12172e;padding:14px;border-radius:24px 24px 0 0;display:flex;flex-direction:column;gap:10px}
+#talk{background:#ff5d8f;color:#fff;padding:20px;font-size:22px;font-weight:800;cursor:pointer;width:100%}
+#talk.listening{background:#e03131;animation:pulse 1s infinite}
+@keyframes pulse{50%{filter:brightness(1.35)}}
+#write{display:flex;gap:8px}#text{flex:1;min-width:0;padding:14px 18px}
+#go{background:#fff;padding:14px 20px;font-weight:700;cursor:pointer}
+.small{display:flex;gap:8px;justify-content:center}
+.small button{background:#252c4d;color:#fff;padding:10px 16px;cursor:pointer}
+</style>
+
+<main id="start">
+  <h1>HANASŌ 話そう</h1>
+  <p class="sub">Videollamada con tu tutor de japonés. Habla o escribe en español: te responde a lo que preguntas y te corrige.</p>
+  <h2>1. Tutor</h2><div class="cards" id="tutors"></div>
+  <h2>2. Tema</h2><div class="cards" id="scenarios"></div>
+  <button id="startCall">📹 Empezar videollamada</button>
+</main>
+
+<main id="call">
+  <div class="top"><b>HANASŌ 話そう</b><span class="badge" id="progress">0 XP</span></div>
+  <section id="stage"><canvas id="avatar3d" aria-label="Tutor 3D"></canvas>
+    <div id="who"><b id="tutorName">Yuki</b> <span id="status">en llamada · 00:00</span></div></section>
+  <section id="captions">
+    <div id="ja">こんにちは</div><div id="kana">こんにちは</div>
+    <div id="es">Hola</div><div id="fix"></div><div id="next"></div>
+  </section>
+  <section id="panel">
+    <button id="talk">🎙️ Hablar</button>
+    <div id="write"><input id="text" placeholder="…o escribe aquí (ej.: ¿quién eres?)">
+      <button id="go">Enviar</button></div>
+    <div class="small">
+      <button id="subs">Subtítulos ES</button><button id="again">🔁 Repetir</button>
+      <button id="hint">💡 Pista</button><button id="end">Terminar</button>
+    </div>
+  </section>
+</main>
+
 <script type="module">
-import{TUTORS,SCENARIOS,scenarioTurn,kanaVisemes}from"./src/core.js";
-import{webSpeechInput,webSpeechOutput}from"./src/seams.js";
-import{mountAvatar,visemeTrack}from"./src/avatar.js";
-const phrases=await(await fetch("./data/sample.json")).json(),$=id=>document.getElementById(id);
-let tutor=TUTORS[0],scenario=SCENARIOS[0],xp=+localStorage.hanasoXp||0,step=0,showEs=true,avatar=null,lastKana="こんにちは";
-const faces={yuki:"👩🏻",ren:"👨🏻",aoi:"🧑🏻"};
-function chips(el,items,get,on){el.innerHTML="";items.forEach(x=>{const b=document.createElement("button");b.className="chip"+(get(x)?" on":"");b.textContent=x.name||x.title_es;b.onclick=()=>on(x);el.append(b)})}
-function render(){chips($("tutors"),TUTORS,x=>x===tutor,x=>{tutor=x;render()});
- chips($("scenarios"),SCENARIOS,x=>x===scenario,x=>{scenario=x;step=0;render()});
- $("avatar").textContent=faces[tutor.id];$("tutorName").textContent=tutor.name;$("tutorIntro").textContent=tutor.intro_es;
- $("goal").textContent="Objetivo: "+scenario.goal_es;$("progress").textContent=xp+" XP";
- $("dots").textContent=(scenario.steps||[]).map((_,i)=>i<step?"●":i===step?"◉":"○").join("");
- $("es").style.display=showEs?"":"none";mountAvatar($("avatar"),tutor).then(a=>avatar=a)}
-function speak(kana){lastKana=kana;webSpeechOutput().speak(kana);
- $("avatar").classList.add("speaking");avatar?.speak(visemeTrack(kana));
- setTimeout(()=>$("avatar").classList.remove("speaking"),kana.length*150)}
-$("go").onclick=()=>{const r=scenarioTurn(phrases,scenario,$("text").value,step);
- $("ja").textContent=r.ja;$("kana").textContent=r.kana;$("es").textContent=r.es;
- $("fix").textContent=r.correction_es+" · "+Math.round(r.score*100)+"%";
- if(r.ok){xp+=r.xp;localStorage.hanasoXp=xp;if(!r.done)step++}render();speak(r.kana)};
-$("mic").onclick=async()=>{const s=webSpeechInput("ja-JP");if(!s){$("fix").textContent="Sin micrófono en este navegador; escribe.";return}
- $("text").value=await s.listen();$("go").click()};
-$("subs").onclick=()=>{showEs=!showEs;render()};
-$("again").onclick=()=>speak(lastKana);
-$("hint").onclick=()=>{$("fix").textContent="Pista: "+((scenario.steps||[])[step]||scenario.target_es)};
-render();
+import { TUTORS, SCENARIOS } from "./src/core.js";
+import { createCoach } from "./src/coach.js";
+import { createAvatar3D } from "./src/avatar3d.js";
+import { visemeTrack } from "./src/avatar.js";
+import { webSpeechInput } from "./src/seams.js";
+
+const $ = id => document.getElementById(id);
+const phrases = await (await fetch("./data/sample.json")).json();
+let tutor = TUTORS[0], scenario = SCENARIOS[0], coach = null, avatar = null;
+let xp = +localStorage.hanasoXp || 0, showEs = true, slow = false, last = null, t0 = 0, timer = null;
+
+function cards(el, items, get, label, sub, on) {
+  el.innerHTML = "";
+  items.forEach(x => { const b = document.createElement("button");
+    b.className = "card" + (get(x) ? " on" : "");
+    b.innerHTML = `<b></b><span></span>`; b.querySelector("b").textContent = label(x);
+    b.querySelector("span").textContent = sub(x); b.onclick = () => on(x); el.append(b); });
+}
+function renderStart() {
+  cards($("tutors"), TUTORS, x => x === tutor, x => x.name, x => x.intro_es,
+    x => { tutor = x; renderStart(); });
+  cards($("scenarios"), SCENARIOS, x => x === scenario, x => x.title_es, x => x.goal_es,
+    x => { scenario = x; renderStart(); });
+}
+renderStart();
+
+function show(r) {
+  last = r;
+  $("ja").textContent = r.ja; $("kana").textContent = r.kana;
+  $("es").textContent = r.es; $("es").style.display = showEs ? "" : "none";
+  $("fix").textContent = [r.correction_es,
+    r.score != null ? Math.round(r.score * 100) + "%" : ""].filter(Boolean).join(" · ");
+  $("next").textContent = r.next_prompt || "";
+  if (r.xp) { xp += r.xp; localStorage.hanasoXp = xp; }
+  $("progress").textContent = xp + " XP";
+  if (r.slow) slow = true;
+  speak(r.kana);
+}
+function speak(kana) {
+  const ms = slow ? 230 : 150;
+  avatar?.speak(visemeTrack(kana, ms), ms);
+  try { speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(kana);
+    u.lang = "ja-JP"; u.rate = slow ? 0.7 : tutor.rate; u.pitch = tutor.pitch;
+    speechSynthesis.speak(u); } catch {}
+}
+function ask(text) { if (text.trim()) show(coach.answer(text)); }
+
+$("startCall").onclick = () => {
+  coach = createCoach({ phrases, tutor, scenario });
+  $("start").style.display = "none"; $("call").style.display = "flex";
+  $("tutorName").textContent = tutor.name;
+  avatar?.dispose(); avatar = createAvatar3D($("avatar3d"), tutor.id);
+  t0 = Date.now(); clearInterval(timer);
+  timer = setInterval(() => { const s = Math.floor((Date.now() - t0) / 1000);
+    $("status").textContent = `en llamada · ${String(Math.floor(s/60)).padStart(2,"0")}:${String(s%60).padStart(2,"0")}`; }, 500);
+  show({ ja: `こんにちは、私は${tutor.name}です`, kana: `こんにちは、わたしは ${tutor.name} です`,
+    es: `¡Hola! ${tutor.intro_es} Pregúntame lo que quieras o practica el objetivo.`,
+    correction_es: null, score: null, xp: 0, next_prompt: coach.goalPrompt() });
+};
+$("end").onclick = () => { clearInterval(timer); avatar?.stop();
+  try { speechSynthesis.cancel(); } catch {}
+  $("call").style.display = "none"; $("start").style.display = "flex"; renderStart(); };
+$("go").onclick = () => { ask($("text").value); $("text").value = ""; };
+$("text").onkeydown = e => { if (e.key === "Enter") $("go").click(); };
+$("talk").onclick = async () => {
+  const s = webSpeechInput("es-ES");
+  if (!s) { $("fix").textContent = "Este navegador no tiene reconocimiento de voz; escribe abajo."; $("text").focus(); return; }
+  $("talk").classList.add("listening"); $("talk").textContent = "🔴 Escuchando… habla ahora";
+  try { ask(await s.listen()); }
+  catch { $("fix").textContent = "No te he oído; inténtalo otra vez o escribe."; }
+  $("talk").classList.remove("listening"); $("talk").textContent = "🎙️ Hablar";
+};
+$("subs").onclick = () => { showEs = !showEs; if (last) show({ ...last, xp: 0 }); };
+$("again").onclick = () => last && speak(last.kana);
+$("hint").onclick = () => { const h = coach?.goalPrompt();
+  if (h) $("fix").textContent = "💡 " + h; };
+// E2E hook: lets the human-like gate assert lip-sync actually moves.
+window.__hanaso = { get avatar() { return avatar; }, get coach() { return coach; },
+  get last() { return last; }, ask };
 </script></html>
