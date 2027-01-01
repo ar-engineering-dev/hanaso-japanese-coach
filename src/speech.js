@@ -7,9 +7,9 @@
 //      or any OpenAI-compatible faster-whisper server) — audio stays on
 //      the user's machine/LAN. Nothing is sent anywhere by default.
 // Translation order: lesson dictionary -> on-device browser Translator
-// API (when available) -> optional user-configured LibreTranslate-
-// compatible local endpoint. Unknowns are admitted, never invented.
-import { findPhrase, shadowScore } from "./core.js?v=20270101-live6";
+// API -> optional local endpoint -> free no-key AI (validated output).
+// Unknowns are admitted, never invented.
+import { findPhrase, shadowScore } from "./core.js?v=20270101-live7";
 
 export const SPEECH_LANGS = { es: "es-ES", ja: "ja-JP" };
 export const LOW_CONFIDENCE = 0.45;
@@ -288,6 +288,52 @@ export async function recordAudio(deps = {}) {
   };
 }
 
+
+// --- Japanese TTS quality -------------------------------------------------
+// Rank real Japanese voices; never read Japanese with a Spanish voice.
+// Natural/neural and well-known native voices first, exact ja-JP next.
+export function rankJapaneseVoices(voices = []) {
+  const score = v => {
+    const name = String(v?.name || ""), lang = String(v?.lang || "").replace("_", "-");
+    if (!/^ja(?:-|$)/i.test(lang) && !/japanese|日本語/i.test(name)) return -1;
+    let n = /^ja-JP$/i.test(lang) ? 50 : 30;
+    if (/natural|neural|premium|enhanced/i.test(name)) n += 45;
+    if (/google.*(日本語|japanese)|日本語.*google/i.test(name)) n += 40;
+    if (/nanami|ayumi|haruka|ichiro|kyoko|otoya|sayaka|keita/i.test(name)) n += 35;
+    if (/microsoft/i.test(name)) n += 18;
+    if (v?.localService === false) n += 6; // usually higher-quality network voice
+    if (/compact|espeak|festival|robot/i.test(name)) n -= 60;
+    return n;
+  };
+  return [...voices].map(v => [score(v), v]).filter(([n]) => n >= 0)
+    .sort((a, b) => b[0] - a[0]).map(([, v]) => v);
+}
+export const pickJapaneseVoice = (voices = [], preferredURI = "") =>
+  rankJapaneseVoices(voices).find(v => v.voiceURI === preferredURI) ||
+  rankJapaneseVoices(voices)[0] || null;
+// TTS text is natural Japanese, not spaced learning kana: remove the
+// artificial pauses, speak tutor names in katakana, keep punctuation.
+export function naturalJapaneseSpeech(text = "") {
+  return String(text)
+    .replace(/\bYuki\b/g, "ユキ").replace(/\bRen\b/g, "レン").replace(/\bAoi\b/g, "アオイ")
+    .replace(/([ぁ-んァ-ヶ一-龯])\s+(?=[ぁ-んァ-ヶ一-龯])/g, "$1")
+    .replace(/\s+([、。！？])/g, "$1").replace(/([、。！？])\s+/g, "$1").replace(/\s+/g, " ").trim();
+}
+export function speechChunks(text = "", max = 90) {
+  const clean = naturalJapaneseSpeech(text); if (!clean) return [];
+  const parts = clean.match(/[^。！？!?]+[。！？!?]?/g) || [clean], out = [];
+  for (let part of parts) {
+    part = part.trim();
+    while (part.length > max) {
+      let cut = Math.max(part.lastIndexOf("、", max), part.lastIndexOf(" ", max));
+      if (cut < 20) cut = max;
+      out.push(part.slice(0, cut + 1).trim()); part = part.slice(cut + 1).trim();
+    }
+    if (part) out.push(part);
+  }
+  return out;
+}
+
 // --- Translation fallback chain -----------------------------------------
 export function dictionaryTranslate(text, { from, to, phrases = [] } = {}) {
   const t = String(text || "").trim();
@@ -342,17 +388,36 @@ async function endpointTranslate(text, from, to, cfg, deps) {
   return out;
 }
 
+
+const withTimeout = (promise, ms, label) => Promise.race([promise,
+  new Promise((_, reject) => setTimeout(() => reject(new Error(`${label} timed out`)), ms))]);
+export function validTranslation(text, to) {
+  const t = String(text || "").trim();
+  if (!t || t.length > 2000) return false;
+  if (to === "ja") return /[ぁ-んァ-ヶ一-龯]/.test(t) && !/^(translation|traducción)[:：]/i.test(t);
+  return /[a-záéíóúüñ]/i.test(t) && !/[ぁ-んァ-ヶ]/.test(t);
+}
+async function freeAiTranslate(text, from, to, deps) {
+  if (deps.freeAi === false) throw new Error("free AI disabled");
+  const fetchImpl = deps.fetchImpl || globalThis.fetch;
+  const lang = { es: "Spanish", ja: "Japanese" };
+  const prompt = `Translate accurately and naturally from ${lang[from]} to ${lang[to]}. ` +
+    `Preserve meaning, tone and politeness; do not add facts. Reply ONLY JSON ` +
+    `{"text":"translation","kana":"hiragana reading if Japanese, otherwise empty"}. Text: ${JSON.stringify(text)}`;
+  const res = await fetchImpl(`https://text.pollinations.ai/${encodeURIComponent(prompt)}?model=openai`,
+    { signal: deps.signal });
+  if (!res.ok) throw new Error(`free AI HTTP ${res.status}`);
+  const body = await res.text();
+  if (/free limit reached|api key/i.test(body)) throw new Error("free AI limit");
+  const m = body.match(/\{[\s\S]*\}/); if (!m) throw new Error("free AI bad reply");
+  const o = JSON.parse(m[0]);
+  const out = String(o.text || "").trim();
+  if (!validTranslation(out, to)) throw new Error("free AI invalid translation");
+  return { text: out, kana: String(o.kana || "").trim() || undefined };
+}
+
 // Never invents a translation: if every free route fails, ok:false with
 // the per-route attempts so the UI can say exactly what is missing.
-// A route that never settles (e.g. a hanging on-device Translator) must
-// not block the honest-failure message forever: cap each route.
-function withTimeout(promise, ms, source) {
-  let timer;
-  return Promise.race([
-    promise,
-    new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`${source} timed out after ${ms}ms`)), ms); }),
-  ]).finally(() => clearTimeout(timer));
-}
 export async function translateText(text, options = {}) {
   const t = String(text || "").trim();
   const from = normalizeLang(options.from, "auto") === "auto"
@@ -367,13 +432,17 @@ export async function translateText(text, options = {}) {
   for (const [source, fn] of [
     ["browser-translator", () => browserTranslate(t, from, to, options)],
     ["local-endpoint", () => endpointTranslate(t, from, to, cfg, options)],
+    ["free-ai", () => freeAiTranslate(t, from, to, options)],
   ]) {
     try {
-      const out = await withTimeout(fn(), options.timeoutMs ?? 4000, source);
-      if (out) { attempts.push({ source, ok: true }); return { ok: true, text: out, from, to, source, attempts }; }
+      const raw = await withTimeout(fn(), options.timeoutMs ?? 9000, source);
+      const out = typeof raw === "string" ? raw : raw?.text;
+      if (out && validTranslation(out, to)) { attempts.push({ source, ok: true });
+        return { ok: true, text: out, kana: raw?.kana, from, to, source, attempts }; }
+      if (out) throw new Error("invalid translation output");
       attempts.push({ source, ok: false, error: "empty result" });
     } catch (err) { attempts.push({ source, ok: false, error: err.message }); }
   }
   return { ok: false, text: "", from, to, source: null, attempts,
-    error: "no free translation route available (lesson miss, no on-device translator, no local endpoint)" };
+    error: "no free translation route available (lesson miss, no on-device translator, no local endpoint, free AI unavailable)" };
 }

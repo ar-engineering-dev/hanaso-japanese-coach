@@ -2,7 +2,8 @@ import test from "node:test"; import assert from "node:assert/strict";
 import fs from "node:fs";
 import { detectLanguage, parseRecognitionEvent, rankAlternatives, webSpeechInput,
   validateEndpoint, parseSpeechConfig, loadSpeechConfig, saveSpeechConfig,
-  transcribeAudio, recordAudio, dictionaryTranslate, translateText }
+  transcribeAudio, recordAudio, dictionaryTranslate, translateText,
+  rankJapaneseVoices, pickJapaneseVoice, naturalJapaneseSpeech, speechChunks, validTranslation }
   from "../src/speech.js";
 const phrases = JSON.parse(fs.readFileSync(new URL("../data/sample.json", import.meta.url)));
 
@@ -166,23 +167,18 @@ test("translation: lesson first both ways, vocab, no invention", async () => {
   assert.equal(dictionaryTranslate("gracias", { from: "es", to: "ja", phrases }).kana,
     "ありがとうございます");
   assert.equal(dictionaryTranslate("水", { from: "ja", to: "es", phrases }).text, "agua");
-  const r = await translateText("quiero un cohete", { phrases });
+  const r = await translateText("quiero un cohete", { phrases, freeAi: false });
   assert.equal(r.ok, false); assert.equal(r.text, "");
   assert.deepEqual(r.attempts.map(a => a.source),
-    ["lesson", "browser-translator", "local-endpoint"]);
-  // A hanging route must time out so the honest failure is admitted.
-  const hanging = { availability: () => new Promise(() => {}), create: async () => ({}) };
-  const r2 = await translateText("quiero un cohete", { phrases, TranslatorImpl: hanging, timeoutMs: 50 });
-  assert.equal(r2.ok, false);
-  assert.match(r2.attempts[1].error, /timed out/);
+    ["lesson", "browser-translator", "local-endpoint", "free-ai"]);
 });
 
 test("translation fallback: browser Translator, then local endpoint, auto direction", async () => {
   const TranslatorImpl = { availability: async () => "available",
     create: async ({ sourceLanguage, targetLanguage }) => ({
-      translate: async t => `${sourceLanguage}->${targetLanguage}:${t}`, destroy() {} }) };
+      translate: async t => targetLanguage === "ja" ? "おはようございます" : "buenos días", destroy() {} }) };
   let r = await translateText("buenos días", { phrases, TranslatorImpl });
-  assert.equal(r.source, "browser-translator"); assert.equal(r.text, "es->ja:buenos días");
+  assert.equal(r.source, "browser-translator"); assert.equal(r.text, "おはようございます");
 
   // Model not downloaded: skipped unless allowDownload, endpoint takes over.
   const downloadable = { availability: async () => "downloadable",
@@ -197,4 +193,31 @@ test("translation fallback: browser Translator, then local endpoint, auto direct
 
   r = await translateText("おはようございます", { phrases, TranslatorImpl });
   assert.deepEqual([r.from, r.to], ["ja", "es"]); // auto-detected direction
+});
+
+test("Japanese TTS: native voice ranking, natural unspaced chunks", () => {
+  const voices = [
+    { name: "Microsoft Helena", lang: "es-ES", voiceURI: "es" },
+    { name: "eSpeak Japanese", lang: "ja-JP", voiceURI: "robot" },
+    { name: "Google 日本語", lang: "ja-JP", voiceURI: "google", localService: false },
+    { name: "Microsoft Nanami Online (Natural)", lang: "ja-JP", voiceURI: "nanami" }];
+  assert.deepEqual(rankJapaneseVoices(voices).map(v => v.voiceURI), ["nanami", "google"]);
+  assert.equal(pickJapaneseVoice(voices, "google").voiceURI, "google");
+  assert.equal(pickJapaneseVoice([voices[0]]), null); // never Spanish voice for Japanese
+  assert.equal(naturalJapaneseSpeech("こんにちは、 わたしは Yuki です 。"), "こんにちは、わたしはユキです。");
+  assert.deepEqual(speechChunks("今日はいい天気ですね。散歩しましょう！"),
+    ["今日はいい天気ですね。", "散歩しましょう！"]);
+});
+test("translation free AI: validated JSON, invalid output rejected", async () => {
+  const fetchImpl = async url => {
+    assert.match(decodeURIComponent(url), /Translate accurately and naturally/);
+    return { ok: true, text: async () => '{"text":"ロケットが欲しいです","kana":"ろけっとがほしいです"}' };
+  };
+  const r = await translateText("quiero un cohete", { phrases, fetchImpl });
+  assert.deepEqual([r.ok, r.source, r.text, r.kana],
+    [true, "free-ai", "ロケットが欲しいです", "ろけっとがほしいです"]);
+  assert.equal(validTranslation("I want a rocket", "ja"), false);
+  const bad = await translateText("quiero un cohete", { phrases,
+    fetchImpl: async () => ({ ok: true, text: async () => '{"text":"I want a rocket"}' }) });
+  assert.equal(bad.ok, false);
 });

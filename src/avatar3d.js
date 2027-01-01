@@ -4,9 +4,9 @@
 // Lip-sync drives each model's Oculus viseme morph targets per kana vowel;
 // ARKit morphs handle blink/brow. Different geometry, face, hair and
 // clothing per tutor — not one model recoloured.
-import * as THREE from "../vendor/three.module.min.js?v=20270101-live6";
-import { GLTFLoader } from "../vendor/GLTFLoader.js?v=20270101-live6";
-import { MeshoptDecoder } from "../vendor/MeshoptDecoder.js?v=20270101-live6";
+import * as THREE from "../vendor/three.module.min.js?v=20270101-live7";
+import { GLTFLoader } from "../vendor/GLTFLoader.js?v=20270101-live7";
+import { MeshoptDecoder } from "../vendor/MeshoptDecoder.js?v=20270101-live7";
 
 // Mouth shape per vowel viseme: [openness, width, roundness] (contract/tests)
 export const VISEME_SHAPES = {
@@ -32,7 +32,7 @@ export const AVATAR_MODELS = {
 
 export function createAvatar3D(canvas, tutorId = "yuki") {
   const modelFile = AVATAR_MODELS[tutorId] || AVATAR_MODELS.yuki;
-  const modelUrl = new URL(`../assets/${modelFile}?v=20270101-live6`, import.meta.url).href;
+  const modelUrl = new URL(`../assets/${modelFile}?v=20270101-live7`, import.meta.url).href;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -50,18 +50,24 @@ export function createAvatar3D(canvas, tutorId = "yuki") {
 
   // Procedural hands: bust GLBs have no arms/bones, so stylized hands
   // rise into frame for wave/point/open/thumbs gestures while speaking.
-  const skin = new THREE.MeshStandardMaterial({ color: 0xe8b48f, roughness: 0.65 });
+  const skin = new THREE.MeshStandardMaterial({ color: 0xe2aa82, roughness: 0.72 });
   function makeHand(side) {
     const g = new THREE.Group();
-    const palm = new THREE.Mesh(new THREE.SphereGeometry(0.075, 20, 16), skin);
-    palm.scale.set(0.82, 1.05, 0.42); g.add(palm);
+    const palm = new THREE.Mesh(new THREE.SphereGeometry(0.062, 24, 18), skin);
+    palm.scale.set(0.78, 1.02, 0.34); g.add(palm);
+    const lengths = [0.055, 0.075, 0.07, 0.05], radii = [0.011, 0.012, 0.0115, 0.01];
     for (let i = 0; i < 4; i++) {
-      const f = new THREE.Mesh(new THREE.CapsuleGeometry(0.016, 0.075, 4, 10), skin);
-      f.position.set(-0.045 + i * 0.03, 0.105, 0); f.rotation.z = (i - 1.5) * 0.09; g.add(f);
+      const f = new THREE.Mesh(new THREE.CapsuleGeometry(radii[i], lengths[i], 5, 12), skin);
+      f.position.set(-0.036 + i * 0.024, 0.082 + lengths[i] / 2, 0.002);
+      f.rotation.z = (i - 1.5) * 0.055; f.scale.z = 0.78; g.add(f);
     }
-    const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.06, 4, 10), skin);
-    thumb.position.set(side * 0.075, 0.015, 0.01); thumb.rotation.z = side * -0.85; g.add(thumb);
-    g.userData.side = side; scene.add(g); return g;
+    const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.013, 0.045, 5, 12), skin);
+    thumb.position.set(side * 0.055, 0.005, 0.012); thumb.rotation.z = side * -0.72;
+    thumb.scale.z = 0.8; g.add(thumb);
+    const wrist = new THREE.Mesh(new THREE.CapsuleGeometry(0.026, 0.11, 5, 14), skin);
+    wrist.position.set(side * -0.012, -0.105, -0.012); wrist.rotation.z = side * 0.22;
+    wrist.scale.z = 0.72; g.add(wrist);
+    g.userData.side = side; g.scale.setScalar(0.001); scene.add(g); return g;
   }
   const hands = [makeHand(-1), makeHand(1)];
 
@@ -179,18 +185,18 @@ export function createAvatar3D(canvas, tutorId = "yuki") {
     morph("browInnerUp").target = Math.max(morph("browInnerUp").target, api.noseScrunch * 0.7);
     // Hands rise only during a gesture; rest below frame.
     const gesturing = now < gestureUntil;
-    api.handsVisible = gesturing;
+    api.handsVisible = gesturing; api.handScale = gesturing ? 0.56 : 0;
     hands.forEach((hand, hi) => {
       const side = hand.userData.side;
       const active = gesturing && (api.gestureName === "open" || side === 1);
-      const baseX = frameCenter.x + side * frameSize.x * 0.42;
-      const baseY = frameCenter.y - frameSize.y * (active ? 0.18 : 0.62);
+      const baseX = frameCenter.x + side * frameSize.x * 0.36;
+      const baseY = frameCenter.y - frameSize.y * (active ? 0.27 : 0.72);
       hand.position.set(baseX, baseY + (active ? Math.sin(t * (api.gestureName === "wave" ? 9 : 4)) * 0.035 : 0),
-        frameCenter.z + frameSize.z * 0.75);
+        frameCenter.z + frameSize.z * 0.52);
       hand.rotation.z = side * (api.gestureName === "point" && side === 1 ? -1.15
         : api.gestureName === "thumbs" && side === 1 ? -0.25
         : Math.sin(t * 9) * (api.gestureName === "wave" && side === 1 ? 0.45 : 0.08));
-      hand.scale.setScalar(active ? 1 : 0.001);
+      hand.scale.setScalar(active ? 0.56 : 0.001); // human scale vs bust, never giant
     });
     // No head bone in these busts: gentle whole-model sway/nod instead.
     // Kept tiny — generated models are rougher from the side.

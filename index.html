@@ -48,7 +48,7 @@ details{font-size:14px;opacity:.95}details summary{cursor:pointer;text-align:cen
 </style>
 
 <main id="start">
-  <h1>HANASŌ 話そう</h1><p class="sub" id="appVersion">Versión 20270101-live6</p>
+  <h1>HANASŌ 話そう</h1><p class="sub" id="appVersion">Versión 20270101-live7</p>
   <p class="sub">Conversación libre, de lo que sea. Se adapta a tu nivel, te corrige, recuerda errores y guarda tu progreso.</p>
   <h2>1. Tutor</h2><div class="cards" id="tutors"></div>
   <h2>2. Perfil personal</h2>
@@ -85,7 +85,7 @@ details{font-size:14px;opacity:.95}details summary{cursor:pointer;text-align:cen
 </main>
 
 <main id="call">
-  <div class="top"><b>HANASŌ 話そう <small id="appVersionCall">20270101-live6</small></b><span class="badge" id="progress">0 XP</span></div>
+  <div class="top"><b>HANASŌ 話そう <small id="appVersionCall">20270101-live7</small></b><span class="badge" id="progress">0 XP</span></div>
   <section id="stage"><canvas id="avatar3d" aria-label="Tutor 3D"></canvas>
     <div id="who"><b id="tutorName">Yuki</b> <span id="status">en llamada · 00:00</span></div></section>
   <section id="captions">
@@ -126,18 +126,19 @@ details{font-size:14px;opacity:.95}details summary{cursor:pointer;text-align:cen
 </main>
 
 <script type="module">
-import { TUTORS, SCENARIOS } from "./src/core.js?v=20270101-live6";
-import { loadProfiles, saveProfiles, activeProfile, newProfile, recordTurn, exportProfiles, importProfiles } from "./src/profile.js?v=20270101-live6";
-import { createCoach } from "./src/coach.js?v=20270101-live6";
-import { AI_PRESETS, createAiClient, loadAiConfig, saveAiConfig } from "./src/ai.js?v=20270101-live6";
-import { createLiveClient } from "./src/live.js?v=20270101-live6";
-import { createAvatar3D } from "./src/avatar3d.js?v=20270101-live6";
-import { visemeTrack } from "./src/avatar.js?v=20270101-live6";
+import { TUTORS, SCENARIOS } from "./src/core.js?v=20270101-live7";
+import { loadProfiles, saveProfiles, activeProfile, newProfile, recordTurn, exportProfiles, importProfiles } from "./src/profile.js?v=20270101-live7";
+import { createCoach } from "./src/coach.js?v=20270101-live7";
+import { AI_PRESETS, createAiClient, loadAiConfig, saveAiConfig } from "./src/ai.js?v=20270101-live7";
+import { createLiveClient } from "./src/live.js?v=20270101-live7";
+import { createAvatar3D } from "./src/avatar3d.js?v=20270101-live7";
+import { visemeTrack } from "./src/avatar.js?v=20270101-live7";
 import { webSpeechInput, transcribeAudio, recordAudio, translateText,
-  loadSpeechConfig, saveSpeechConfig } from "./src/seams.js?v=20270101-live6";
+  loadSpeechConfig, saveSpeechConfig, rankJapaneseVoices, pickJapaneseVoice,
+  speechChunks } from "./src/seams.js?v=20270101-live7";
 
 const $ = id => document.getElementById(id);
-const phrases = await (await fetch("./data/sample.json?v=20270101-live6")).json();
+const phrases = await (await fetch("./data/sample.json?v=20270101-live7")).json();
 let profileDoc = loadProfiles(localStorage);
 let profile = activeProfile(profileDoc);
 let tutor = TUTORS.find(t => t.id === profile.tutorId) || TUTORS[0];
@@ -187,10 +188,8 @@ function renderProfiles() {
 }
 function renderVoices() {
   const sel = $("voiceSelect"); if (!sel) return; sel.innerHTML = "";
-  const voices = speechSynthesis?.getVoices?.() || [];
-  const ja = voices.filter(v => /^ja/i.test(v.lang));
-  const list = ja.length ? ja : voices;
-  const auto = document.createElement("option"); auto.value = ""; auto.textContent = "Automática japonesa"; sel.append(auto);
+  const list = rankJapaneseVoices(speechSynthesis?.getVoices?.() || []);
+  const auto = document.createElement("option"); auto.value = ""; auto.textContent = list.length ? `Automática japonesa (mejor: ${list[0].name})` : "Sin voz japonesa en este dispositivo"; sel.append(auto);
   for (const v of list) { const o = document.createElement("option");
     o.value = v.voiceURI; o.textContent = `${v.name} (${v.lang})`;
     o.selected = v.voiceURI === profile.voice.voiceURI; sel.append(o); }
@@ -237,17 +236,23 @@ function show(r) {
   $("next").textContent = r.next_prompt || "";
   $("progress").textContent = `${profile.xp} XP · ${r.level || ""}`;
   if (r.slow) slow = true;
-  speak(r.kana);
+  speak(r.ja || r.kana, r.kana);
 }
-function speak(kana) {
+function speak(text, kana = text) {
   const ms = slow ? 230 : 150;
   avatar?.speak(visemeTrack(kana, ms), ms);
-  try { speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(kana);
-    u.lang = "ja-JP"; u.rate = slow ? 0.7 : profile.voice.rate; u.pitch = profile.voice.pitch;
-    const v = speechSynthesis.getVoices().find(x => x.voiceURI === profile.voice.voiceURI) ||
-      speechSynthesis.getVoices().find(x => /^ja/i.test(x.lang)); if (v) u.voice = v;
-    speechSynthesis.speak(u); } catch {}
+  try {
+    const voice = pickJapaneseVoice(speechSynthesis.getVoices(), profile.voice.voiceURI);
+    if (!voice) { $("fix").textContent = "⚠️ Este dispositivo no ofrece voz japonesa; no leo japonés con voz española."; return; }
+    speechSynthesis.cancel();
+    for (const chunk of speechChunks(text)) {
+      const u = new SpeechSynthesisUtterance(chunk);
+      u.lang = "ja-JP"; u.voice = voice;
+      u.rate = slow ? 0.72 : Math.min(1.05, Math.max(0.75, profile.voice.rate));
+      u.pitch = Math.min(1.15, Math.max(0.85, profile.voice.pitch)); u.volume = 1;
+      speechSynthesis.speak(u);
+    }
+  } catch {}
 }
 let aiCfg = loadAiConfig(localStorage);
 if (!localStorage.getItem("hanasoAi")) aiCfg = saveAiConfig(localStorage, { provider: "free" });
@@ -362,17 +367,17 @@ $("translate").onclick = async () => {
   $("fix").textContent = "🌐 Traduciendo…";
   const r = await translateText(text, { phrases, config: speechCfg });
   const src = { lesson: "lección", "browser-translator": "traductor del navegador (en el dispositivo)",
-    "local-endpoint": "tu servidor local" }[r.source];
+    "local-endpoint": "tu servidor local", "free-ai": "IA gratuita validada" }[r.source];
   if (r.ok) {
     $("fix").textContent = `🌐 ${r.from.toUpperCase()}→${r.to.toUpperCase()} (${src}): ${r.text}` +
       (r.kana && r.kana !== r.text ? ` (${r.kana})` : "");
     $("text").value = r.text;
   } else $("fix").textContent =
     "🌐 Sin ruta gratuita para eso: no está en la lección, este navegador no trae traductor " +
-    "en el dispositivo y no hay servidor local en ⚙️. No me lo invento.";
+    "en el dispositivo, no hay servidor local y la IA gratuita no respondió. No me lo invento.";
 };
 $("subs").onclick = () => { showEs = !showEs; if (last) show({ ...last, xp: 0 }); };
-$("again").onclick = () => last && speak(last.kana);
+$("again").onclick = () => last && speak(last.ja || last.kana, last.kana);
 $("hint").onclick = () => { const h = coach?.goalPrompt();
   if (h) $("fix").textContent = "💡 " + h; };
 // E2E hook: lets the human-like gate assert lip-sync actually moves.

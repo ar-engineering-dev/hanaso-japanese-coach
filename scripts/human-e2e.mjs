@@ -4,7 +4,8 @@
 import http from "node:http"; import fs from "node:fs"; import path from "node:path";
 import { fileURLToPath } from "node:url";
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-const { chromium } = await import(process.env.PLAYWRIGHT_CORE || "playwright-core");
+const pw = await import(process.env.PLAYWRIGHT_CORE || "playwright-core");
+const chromium = pw.chromium || pw.default?.chromium;
 const MIME = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".glb": "model/gltf-binary" };
 const server = http.createServer((req, res) => {
   const f = path.join(root, req.url === "/" ? "index.html" : req.url.split("?")[0]);
@@ -46,7 +47,7 @@ await page.addInitScript(() => { Object.defineProperty(window, "speechSynthesis"
 page.on("pageerror", e => check("no page errors", false, String(e)));
 await page.goto(url);
 check("start screen picker", await page.locator("#startCall").isVisible());
-check("visible cache-bust version", /20270101-live6/.test(await page.locator("#appVersion").textContent()));
+check("visible cache-bust version", /20270101-live7/.test(await page.locator("#appVersion").textContent()));
 check("no topic filter", await page.locator("#scenarios,#topics").count() === 0);
 await page.click("#newProfile");
 await page.fill("#profileName", "Alberto E2E"); await page.click("#renameProfile");
@@ -149,11 +150,12 @@ check("weather day intent", /Open-Meteo|てんき|tiempo/.test(r.es) && !/Pregun
 for (const q of ["¿qué haces?", "¿dónde estás?", "¿cuánto cuesta?"]) {
   r = await ask(q); check("common " + q, !/Pregunta difícil|難しい質問/.test(r.es + r.kana), r.es);
 }
-check("gestures eyes nose hands", await page.evaluate(async () => {
-  const a = window.__hanaso.avatar; a.gesture("wave");
+check("gestures eyes nose hands human scale", await page.evaluate(async () => {
+  const a = window.__hanaso.avatar; a.gesture("open");
   await new Promise(r => setTimeout(r, 500));
-  return a.gestureName === "wave" && a.handsVisible && Array.isArray(a.eyeGaze);
+  return a.gestureName === "open" && a.handsVisible && a.handScale <= 0.55 && Array.isArray(a.eyeGaze);
 }));
+await page.screenshot({ path: shot("02-hands.png") });
 r = await ask("すしを好きです");
 check("correction + big focus word", /が/.test(await page.locator("#fix").textContent()) &&
   await page.locator(".focusWord b").first().isVisible(),
@@ -200,7 +202,7 @@ await page.waitForTimeout(200);
 const fix = await page.locator("#fix").textContent();
 check("translate ES->JA via lesson", /ありがとうございます/.test(fix) && /lección/.test(fix), fix);
 await page.fill("#text", "quiero un cohete"); await page.click("#translate");
-await page.waitForFunction(() => /Sin ruta gratuita/.test(document.getElementById("fix").textContent), null, { timeout: 20000 });
+await page.waitForFunction(() => /Sin ruta gratuita/.test(document.getElementById("fix").textContent), null, { timeout: 12000 });
 check("untranslatable admitted honestly",
   /Sin ruta gratuita/.test(await page.locator("#fix").textContent()));
 
