@@ -3,10 +3,10 @@
 // curriculum: unknown input is admitted, never answered with a drill prompt.
 // An LLM provider can replace this behind the same turn contract:
 // {ja,kana,es,correction_es,score,xp,answered,next_prompt,hint,done}
-import { findPhrase, scenarioTurn, shadowScore } from "./core.js";
-import { PHRASEBOOK, WORDS, matchConversation } from "./conversation.js";
-import { detectCorrection, engage, estimateLevel, focusWords, levelLabel } from "./adaptive.js";
-import { lookupWord, REVERSE_INDEX, matchKnowledge, compose, japaneseNumber } from "./knowledge.js";
+import { findPhrase, scenarioTurn, shadowScore } from "./core.js?v=20270101-teach2";
+import { PHRASEBOOK, WORDS, matchConversation } from "./conversation.js?v=20270101-teach2";
+import { detectCorrection, engage, estimateLevel, focusWords, levelLabel } from "./adaptive.js?v=20270101-teach2";
+import { lookupWord, REVERSE_INDEX, matchKnowledge, compose, japaneseNumber } from "./knowledge.js?v=20270101-teach2";
 
 const fold = s => (s || "").toLowerCase().normalize("NFD")
   .replace(/[\u0300-\u036f]/g, "").replace(/[¿?¡!.,;:]/g, " ").replace(/\s+/g, " ").trim();
@@ -39,7 +39,7 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
       else state.errors.push({ ...correction, count: 1, mastered: 0, dueTurn: state.turns + 2 });
     }
     state.levelScore = estimateLevel(state.lastUser, state.levelScore, extra.score ?? null);
-    const r = { ok: true, ja, kana, es: engage(es, state.turns),
+    const r = { ok: true, ja, kana, es: extra.engage===false?es:engage(es, state.turns),
       correction_es: correction?.es || null, score: null, xp: 2,
       answered: true, done: false, hint: null, levelScore: state.levelScore,
       level: levelLabel(state.levelScore), focusWords: focusWords(ja + " " + state.lastUser, kana),
@@ -171,9 +171,9 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
       `«${known.es}» en japonés es ${known.kana}.`);
 
     if (/^(que|como|donde|cuando|por que|quien|cuanto|cual)\b/.test(q)) state.pending = null;
-    if (/^(vocabulario|palabras|gramatica|explicame|conjuga|quiz|examiname|preguntame|dato curioso|cuentame un chiste|ejemplo con)/.test(q)) {
+    if (/^(vocabulario|palabras|gramatica|explicame|ensename|dime|cuentame|hablame|quiero aprender|leccion|clase|algo nuevo|conjuga|quiz|examiname|preguntame|dato curioso|cuentame un chiste|ejemplo con)/.test(q)) {
       const k = matchKnowledge({ raw: heard, q, state, tutor });
-      if (k) return turn(k.ja, k.kana, k.es, { answered: k.answered !== false, pending: k.pending });
+      if (k) return turn(k.ja, k.kana, k.es, { answered: k.answered !== false, pending: k.pending, engage:false });
     }
     const composed = compose(q);
     if (composed) return turn(composed.ja, composed.kana, composed.es);
@@ -193,11 +193,27 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
     // Free conversation, no topic filter: engage with anything. Factual
     // unknowns are admitted, but the conversation keeps flowing.
     const factual = /^(que|como|donde|cuando|quien|cuanto|cual)\b/.test(q);
-    return turn("なるほど、面白いですね", "なるほど、おもしろいですね",
-      factual
-        ? `Buena pregunta. Sin IA conectada no quiero inventarme el dato exacto, pero sigamos: ¿qué sabes tú de «${heard}»? Lo comentamos y lo decimos en japonés paso a paso.`
-        : `Te sigo: «${heard}». Me interesa. Cuéntamelo con un detalle más y te ayudo a decirlo en japonés.`,
-      { answered: !factual });
+    // Rotating fallback: consecutive unknowns must never repeat the same
+    // Japanese line or Spanish frame (owner regression, 2027-01-01).
+    const FALLBACKS = factual ? [
+      ["いい質問ですね","いい しつもんですね",`Buena pregunta. Sin IA conectada no quiero inventarme el dato exacto de «${heard}». ¿Qué sabes tú? Lo comentamos y lo decimos en japonés.`],
+      ["調べたいですね","しらべたいですね",`Eso merece mirarlo bien; no quiero inventarme la respuesta de «${heard}». Mientras tanto: ¿cómo lo dirías tú en japonés, aunque sea una palabra?`],
+      ["難しい質問です","むずかしい しつもんです",`Pregunta difícil sin conexión; no quiero inventarme el dato. Dame una pista de «${heard}» y lo construimos juntos, palabra a palabra.`],
+      ["一緒に考えましょう","いっしょに かんがえましょう",`No quiero inventarme el dato. Pensémoslo juntos: de «${heard}», ¿qué parte te importa más? Te enseño a preguntarlo en japonés.`],
+    ] : [
+      ["そうなんだ","そうなんだ",`Ah, ya: «${heard}». Cuéntame un detalle más y te ayudo a decirlo en japonés, ¿vale?`],
+      ["たしかに","たしかに",`Cierto, tiene sentido lo de «${heard}». ¿Y qué pasó después?`],
+      ["へえ、そうですか","へえ、そうですか",`Anda, «${heard}». ¿Por qué te gusta o te preocupa eso?`],
+      ["なるほどね","なるほどね",`Ya veo: «${heard}». Dime la palabra clave y te la traduzco al momento.`],
+      ["面白い話だね","おもしろい はなしだね",`Buena historia, lo de «${heard}». ¿Lo harías otra vez?`],
+      ["もっと聞かせて","もっと きかせて",`Sigue, te escucho: «${heard}»… ¿y luego qué?`],
+    ];
+    state.fallbackIdx = ((state.fallbackIdx || 0) + 1) % FALLBACKS.length;
+    if (FALLBACKS[state.fallbackIdx][0] === state.lastFallbackJa)
+      state.fallbackIdx = (state.fallbackIdx + 1) % FALLBACKS.length;
+    const [fja, fkana, fes] = FALLBACKS[state.fallbackIdx];
+    state.lastFallbackJa = fja;
+    return turn(fja, fkana, fes, { answered: !factual, engage: false });
   }
   // Hybrid: configured AI answers free conversation; drill scoring and
   // controls stay deterministic; any AI failure falls back to offline.

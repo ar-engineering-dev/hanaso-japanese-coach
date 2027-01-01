@@ -9,7 +9,7 @@
 // Translation order: lesson dictionary -> on-device browser Translator
 // API (when available) -> optional user-configured LibreTranslate-
 // compatible local endpoint. Unknowns are admitted, never invented.
-import { findPhrase, shadowScore } from "./core.js";
+import { findPhrase, shadowScore } from "./core.js?v=20270101-teach2";
 
 export const SPEECH_LANGS = { es: "es-ES", ja: "ja-JP" };
 export const LOW_CONFIDENCE = 0.45;
@@ -360,7 +360,7 @@ export async function translateText(text, options = {}) {
     ["local-endpoint", () => endpointTranslate(t, from, to, cfg, options)],
   ]) {
     try {
-      const out = await Promise.race([fn(), new Promise((_, reject) => setTimeout(() => reject(new Error("translation-timeout")), 4000))]);
+      const out = await fn();
       if (out) { attempts.push({ source, ok: true }); return { ok: true, text: out, from, to, source, attempts }; }
       attempts.push({ source, ok: false, error: "empty result" });
     } catch (err) { attempts.push({ source, ok: false, error: err.message }); }

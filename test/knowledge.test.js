@@ -73,3 +73,20 @@ test("naturalness audit: semantic frames, registers, folded keys", () => {
   assert.match(c.answer("gramatica keigo2").es, /sonkeigo|いらっしゃる/);
   assert.match(c.answer("quiero comer sushi").es, /Casual/);
 });
+
+test("regression: explicame algo teaches, rotates, never generic", () => {
+  const c = mk(); const seen = new Set();
+  for (let i = 0; i < 6; i++) {
+    const r = c.answer("explícame algo");
+    assert.match(r.es, /Mini-lección/); assert.doesNotMatch(r.ja, /面白いですね/);
+    assert.ok(!seen.has(r.ja), "lesson repeated: " + r.ja); seen.add(r.ja);
+  }
+  for (const input of ["enséñame algo","dime algo","quiero aprender algo","algo nuevo","explícame japonés"])
+    assert.match(c.answer(input).es, /Mini-lección/, input);
+  assert.match(c.answer("explícame el pasado").es, /ました/);
+  assert.match(c.answer("explícame el tren").es, /でんしゃ/);
+  const unknown = ["zxqw plim total","blabla inventado ayer","cosa rara sin sentido aqui"];
+  const jas = unknown.map(x => c.answer(x).ja);
+  assert.equal(new Set(jas).size, jas.length, jas.join(" | "));
+  assert.ok(!jas.includes("なるほど、面白いですね"));
+});

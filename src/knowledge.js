@@ -263,8 +263,50 @@ const OPINIONS=[
 [/cafe|cerveza|vino/,"コーヒーが好きです","コーヒーが すきです","Un buen café arregla mañanas. コーヒー (kōhī). ¿Cómo lo tomas?"],
 [/anime|manga|otaku/,"アニメが好きです","アニメが すきです","El anime es una puerta enorme al japonés. アニメ. ¿Cuál viste primero?"],
 ];
+
+// Teach-me intent: a real rotating mini-lesson, never the generic fallback.
+// Regression: "explícame algo" used to fall through (no grammar key named
+// "algo") to the single なるほど、面白いですね reply, every time.
+export const TEACH_LESSONS=[
+["はとがの違い","はと がの ちがい","Mini-lección: は marca el tema y が el sujeto o lo que gusta. わたしは アルベルトです (yo soy Alberto), pero すしが すきです (me gusta el sushi, con が). Prueba: di «me gusta el ramen» con が."],
+["過去形です","かこけいです","Mini-lección, pasado cortés: ます pasa a ました. たべます (como) → たべました (comí); いきます → いきました (fui). Casual sería たべた. Prueba: «ayer comí sushi» = きのう すしを たべました."],
+["ねとよ","ねと よ","Mini-lección, sonar nativo: ね busca acuerdo («¿eh?») y よ informa. おいしいね = está rico, ¿eh?; あした あめだよ = mañana llueve, te aviso. Prueba una frase terminada en ね."],
+["助数詞です","じょすうしです","Mini-lección, contadores: personas 〜にん, cosas 〜こ, libros 〜さつ, máquinas 〜だい, bebidas 〜はい. ほんが さんさつ = tres libros. Prueba: ¿cómo dirías «dos personas»? ふたり (excepción famosa)."],
+["丁寧とカジュアル","ていねいと カジュアル","Mini-lección, registros: cortés すしを たべました; casual con amigos すし たべた, sin を ni です. El casual omite lo que el contexto ya dice. Prueba a decir «voy a casa» casual: いえに かえる."],
+["て形です","てけいです","Mini-lección, forma て: conecta y pide. たべて、ねます (como y duermo); まってください (espera, por favor); たべています (estoy comiendo). Prueba: «estoy estudiando» = べんきょうしています."],
+["語順です","ごじゅんです","Mini-lección, orden: el verbo va al final. わたしは きのう とうきょうで すしを たべました = yo ayer en Tokio sushi comí. Quién-cuándo-dónde-qué-verbo. Prueba a montar «mañana voy a Osaka»."],
+["あげる、くれる、もらう","あげる、くれる、もらう","Mini-lección, dar y recibir: あげる doy a otro, くれる me dan a mí, もらう recibo. La dirección manda. ともだちが ほんを くれました = mi amigo me dio un libro."],
+["たいとほしい","たいと ほしい","Mini-lección, querer: acción con 〜たいです (たべたいです, quiero comer) y cosa con が ほしいです (くるまが ほしいです, quiero un coche). Prueba: «quiero ir a Japón» = にほんに いきたいです."],
+["できます","できます","Mini-lección, poder: diccionario + ことが できます. およぐことが できます = puedo nadar; にほんごが はなせます = puedo hablar japonés (potencial, con が). Prueba una cosa que sabes hacer."],
+["形容詞です","けいようしです","Mini-lección, adjetivos: い cambia (おおきい→おおきくない→おおきかった) y な acompaña (しずかな まち, ciudad tranquila). Prueba: «no es caro» = たかくないです."],
+["数字です","すうじです","Mini-lección, números: 1 いち, 2 に, 3 さん, 4 よん, 5 ご, 6 ろく, 7 なな, 8 はち, 9 きゅう, 10 じゅう, 100 ひゃく, 1000 せん, 10000 いちまん. Di un número y te lo digo en japonés."],
+["発音です","はつおんです","Mini-lección, pronunciación: は se lee «wa» como partícula, へ se lee «e» y を se lee «o». こんにちは suena konnichiwa. Repite: わたしは がくせいです."],
+["省略です","しょうりゃくです","Mini-lección, omisión nativa: si se entiende, fuera 私は. ¿Comiste? たべた？ — たべた。Respuestas cortas: そうなんだ (ah, ya), たしかに (cierto), なるほど (ya veo). Prueba a responder solo そうなんだ."],
+["敬語です","けいごです","Mini-lección, keigo: en tienda oirás いらっしゃいませ (bienvenido) y かしこまりました (entendido, señor). Tú basta con です/ます y すみません. Prueba a pedir algo con 〜を ください."],
+["比較です","ひかくです","Mini-lección, comparar: Aは Bより 〜です. でんしゃは バスより はやいです = el tren es más rápido que el bus. El más: いちばん. Prueba a comparar dos comidas."],
+];
+export function teachLesson(state={}){
+  state.teachIdx=((state.teachIdx||0)%TEACH_LESSONS.length);
+  const [ja,kana,es]=TEACH_LESSONS[state.teachIdx++];
+  return T(ja,kana,es+" Di «explícame algo» otra vez y sigo con otra lección distinta.");
+}
 export function matchKnowledge({raw,q,state,tutor}){
   let m; const idx=(state.knowIdx=(state.knowIdx||0)+1);
+  // Teach/explain intent FIRST (before grammar-key lookup): "algo" is not a
+  // grammar topic, it is a request for any lesson.
+  if(/^(explicame|ensename|ensenadme|dime|cuentame|hablame|quiero aprender|quiero que me expliques|quiero que me ensenes|leccion|clase|tema nuevo|algo nuevo|sorprendeme)( algo| una cosa| cosas| japones| de japones| nuevo| nueva| de algo)?$/.test(q))
+    return teachLesson(state);
+  if((m=q.match(/^(?:explicame|ensename|quiero aprender)\s+(?:el |la |los |las |un |una |sobre )?(.+)$/))){
+    const topic=m[1].trim();
+    if(/^(algo|japones|gramatica|una cosa|cosas)$/.test(topic)) return teachLesson(state);
+    const gk=Object.keys(GRAMMAR).sort((a,b)=>b.length-a.length).find(k=>topic.includes(k));
+    if(gk) return T("文法です","ぶんぽうです",`Gramática (${gk}): ${GRAMMAR[gk]}`);
+    const w=lookupWord(topic);
+    if(w) return T(w.kana,w.kana,`«${cap(w.es)}» = ${w.kana} (${w.cat}). Ejemplos: ${w.kana}が すきです (me gusta ${w.es}) · ${w.kana}は どこですか (¿dónde está ${w.es}?) · ${w.kana}を ください (deme ${w.es}).`);
+    // Unknown named topic: teach something real and say so, never generic.
+    const l=teachLesson(state);
+    return T(l.ja,l.kana,`De «${topic}» no tengo lección propia todavía, así que te enseño esto: ${l.es}`);
+  }
   if(/chiste|hazme reir|cuentame algo gracioso/.test(q))
     return T("冗談です","じょうだんです",JOKES[idx%JOKES.length]+" ¿Te sabes uno tú?");
   if(/dato curioso|curiosidad|cuentame algo|sorprendeme/.test(q))
@@ -318,8 +360,5 @@ export function matchKnowledge({raw,q,state,tutor}){
   if(/^(prefiero|mejor|peor|mas que|menos que)\b/.test(q))
     return T("なるほど","なるほど",`Comparando: «${raw}». Aは Bより …です. ¿Y por qué esa elección?`);
   if(/^(que|como|donde|cuando|quien|cuanto|cual)\b/.test(q)) return null; // factual: admitted upstream
-  if(q.split(" ").length>=4)
-    return T("なるほど、面白いですね","なるほど、おもしろいですね",
-      `Te sigo: «${raw}». Lo resumimos en japonés paso a paso: dime la palabra clave y te la traduzco; o pregúntame «¿cómo se dice…?». ¿Qué parte quieres decir en japonés?`);
-  return null;
+  return null; // coach owns the rotating fallback
 }

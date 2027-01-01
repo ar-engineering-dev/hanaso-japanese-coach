@@ -38,6 +38,7 @@ await page.addInitScript(() => { Object.defineProperty(window, "speechSynthesis"
 page.on("pageerror", e => check("no page errors", false, String(e)));
 await page.goto(url);
 check("start screen picker", await page.locator("#startCall").isVisible());
+check("visible cache-bust version", /20270101-teach2/.test(await page.locator("#appVersion").textContent()));
 check("no topic filter", await page.locator("#scenarios,#topics").count() === 0);
 await page.click("#newProfile");
 await page.fill("#profileName", "Alberto E2E"); await page.click("#renameProfile");
@@ -123,6 +124,13 @@ for (const [input, re, name] of [
   ["cuéntame un chiste", /🍣|⛰️|🚄|😴|🐱|🍜|☕|🗻|😄|🍲/, "joke"],
   ["me duele la espalda", /せなか/, "body pain"],
 ]) { r = await ask(input); check("diverse: " + name, re.test(r.es + " " + r.kana), r.es); }
+// Regression: "explícame algo" must teach rotating lessons, not generic.
+const teachJas = [];
+for (let i = 0; i < 3; i++) { r = await ask("explícame algo");
+  check("teach lesson " + (i+1), /Mini-lección/.test(r.es) && !/面白いですね/.test(r.kana), r.es);
+  teachJas.push(r.kana); }
+check("teach lessons differ", new Set(teachJas).size === 3, teachJas.join(" | "));
+r = await ask("enséñame algo"); check("teach synonym", /Mini-lección/.test(r.es), r.es);
 r = await ask("すしを好きです");
 check("correction + big focus word", /が/.test(await page.locator("#fix").textContent()) &&
   await page.locator(".focusWord b").first().isVisible(),
@@ -169,9 +177,9 @@ await page.waitForTimeout(200);
 const fix = await page.locator("#fix").textContent();
 check("translate ES->JA via lesson", /ありがとうございます/.test(fix) && /lección/.test(fix), fix);
 await page.fill("#text", "quiero un cohete"); await page.click("#translate");
-await page.waitForTimeout(20000);
+await page.waitForTimeout(200);
 check("untranslatable admitted, not invented",
-  /(Sin ruta gratuita|ロケット)/.test(await page.locator("#fix").textContent()));
+  /Sin ruta gratuita/.test(await page.locator("#fix").textContent()));
 
 // Local endpoint config: localhost http saved, remote http rejected.
 await page.click("#speechCfg summary");
