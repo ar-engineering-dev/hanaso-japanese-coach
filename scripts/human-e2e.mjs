@@ -47,7 +47,7 @@ await page.addInitScript(() => { Object.defineProperty(window, "speechSynthesis"
 page.on("pageerror", e => check("no page errors", false, String(e)));
 await page.goto(url);
 check("start screen picker", await page.locator("#startCall").isVisible());
-check("visible cache-bust version", /20270101-live14/.test(await page.locator("#appVersion").textContent()));
+check("visible cache-bust version", /20270101-live15/.test(await page.locator("#appVersion").textContent()));
 check("no topic filter", await page.locator("#scenarios,#topics").count() === 0);
 await page.click("#newProfile");
 await page.fill("#profileName", "Alberto E2E"); await page.click("#renameProfile");
@@ -219,6 +219,32 @@ check("language ability local, no offline banner",
 r = await ask("demuéstralo");
 check("language demo follow-up keeps context",
   /hablemos en japonés/i.test(r.es + r.explanation), r.es);
+// live15: elliptical follow-ups in the real UI keep the topic and stay
+// aligned (never fallback-safe, never misread as negation).
+r = await ask("quiero ir a Osaka mañana");
+check("ellipsis setup exact triplet",
+  r.ja === "大阪に行きたいです" && r.kana === "おおさかに いきたいです" &&
+  r.es === "Quiero ir a Osaka." && r.alignment?.ok &&
+  r.alignment.method !== "fallback-safe", `${r.ja} | ${r.es}`);
+r = await ask("¿y pasado mañana?");
+check("ellipsis time keeps Osaka topic",
+  r.ja === "明後日は？" && r.es === "¿Y pasado mañana?" &&
+  /Osaka|Seguimos/.test(r.explanation) && r.alignment?.ok, r.explanation);
+r = await ask("¿y en tren?");
+check("ellipsis transport", r.ja === "電車は？" && r.es === "¿Y el tren?" &&
+  r.alignment?.ok && r.alignment.method !== "fallback-safe", r.es);
+r = await ask("me gusta el café"); r = await ask("¿y el té?");
+check("ellipsis tea not negation",
+  r.ja === "お茶は？" && r.es === "¿Y el té?" &&
+  !/té, no/.test(r.explanation) && r.alignment?.ok, r.explanation);
+r = await ask("a mí también");
+check("me too aligned", r.ja === "私もです" && r.es === "Yo también." &&
+  r.alignment?.ok && r.alignment.method !== "fallback-safe", r.es);
+r = await ask("ayer fui a la playa");
+check("beach exact triplet", r.ja === "昨日海辺に行きました" &&
+  r.es === "Ayer fui a la playa." && r.alignment?.ok, `${r.ja} | ${r.es}`);
+r = await ask("¿con quién?");
+check("ellipsis with whom", r.ja === "誰とですか" && /playa|Con quién/.test(r.explanation), r.explanation);
 r = await ask("すしを好きです");
 check("correction + big focus word", /が/.test(await page.locator("#fix").textContent()) &&
   await page.locator(".focusWord b").first().isVisible(),

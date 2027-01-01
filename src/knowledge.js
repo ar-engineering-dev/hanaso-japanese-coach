@@ -158,7 +158,17 @@ export function compose(q){
   if((m=q.match(/^(?:quiero|necesito|busco|dame|ponme|traeme)\s+(.+)$/))){
     if(/^(una? )?(frase|palabra|ejemplo|tema|chiste)/.test(m[1])) return null;
     const v=m[1].match(/^([a-zñ]+)(?:\s+(.+))?$/);
-    if(v&&VERB_INDEX.has(v[1])){const vb=VERB_INDEX.get(v[1]);const o=v[2]?lookupWord(v[2]):null;
+    if(v&&VERB_INDEX.has(v[1])){const vb=VERB_INDEX.get(v[1]);
+      // Direction verbs take に + place, never を: "quiero ir a Osaka
+      // mañana" is 大阪に行きたいです, not 大阪を行きたいです.
+      if(["ir","venir","volver","viajar"].includes(v[1])&&v[2]){
+        const dest=v[2].replace(/^(a|al|a la|en|hacia)\s+/,"")
+          .replace(/\s+(manana|hoy|ayer|esta noche|pasado manana)$/,"");
+        const o=lookupWord(dest);
+        if(o)return T(`${o.kana}に${vb.tai}`,`${o.kana}に ${vb.tai}`,
+          `«Quiero ${v[1]} a ${o.es}» cortés: ${o.kana}に ${vb.tai}. に marca el destino.`);
+      }
+      const o=v[2]?lookupWord(v[2].replace(/\s+(manana|hoy|ayer|esta noche)$/,"")):null;
       return T(o?`${o.kana}を${vb.tai}`:vb.tai,o?`${o.kana}を ${vb.tai}`:vb.tai,
         `«Quiero ${v[1]}${o?" "+o.es:""}» cortés: ${o?o.kana+"を ":""}${vb.tai}. Casual, como entre amigos: ${o?o.kana:""}${vb.tai.replace("です","")}.`);}
     const w=lookupWord(m[1]); if(w) return T(`${w.kana}がほしいです`,`${w.kana}が ほしいです`,

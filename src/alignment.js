@@ -15,13 +15,14 @@
 // Spanish is a long explanation next to a short Japanese header is rejected
 // (owner regression, live11 screenshot: 調べたいですね next to a long
 // unrelated Spanish paragraph about tomorrow morning).
-import { PHRASEBOOK, TOPICS } from "./conversation.js?v=20270101-live14";
-import { WORD_INDEX, VERB_INDEX, japaneseNumber } from "./knowledge.js?v=20270101-live14";
+import { PHRASEBOOK, TOPICS } from "./conversation.js?v=20270101-live15";
+import { WORD_INDEX, VERB_INDEX, japaneseNumber } from "./knowledge.js?v=20270101-live15";
 
 export const stripMarkdown = s => String(s || "")
   .replace(/\*\*([^*]+)\*\*/g, "$1").replace(/__([^_]+)__/g, "$1")
   .replace(/(^|\s)\*([^\s*][^*]*)\*/g, "$1$2")
-  .replace(/^#{1,6}\s+/gm, "").replace(/`([^`]+)`/g, "$1").trim();
+  .replace(/^#{1,6}\s+/gm, "").replace(/`([^`]+)`/g, "$1")
+  .replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 
 const normJa = s => String(s || "").replace(/[\s　]/g, "")
   .replace(/[!！]/g, "！").replace(/[?？]/g, "？").replace(/[。.]$/, "").trim();
@@ -111,7 +112,8 @@ const WORD_ORTHOGRAPHY = {
   "せなか": "背中", "あたま": "頭", "からだ": "体", "きもち": "気持ち",
   "けんこう": "健康", "しょうらい": "将来", "かんきょう": "環境", "けいけん": "経験",
   "じんこうちのう": "人工知能", "うちゅう": "宇宙", "れきし": "歴史",
-  "おかね": "お金", "でんしゃ": "電車",
+  "おかね": "お金", "でんしゃ": "電車", "うみべ": "海辺", "おおさか": "大阪",
+  "あめ": "雨", "ゆき": "雪", "はれ": "晴れ", "こども": "子供", "おちゃ": "お茶",
   "たべる": "食べる", "たべます": "食べます", "たべました": "食べました",
   "たべて": "食べて", "たべたいです": "食べたいです", "たべたい": "食べたい",
   "のむ": "飲む", "のみます": "飲みます", "いく": "行く", "いきます": "行きます",
@@ -136,8 +138,14 @@ export function naturalJapanese(ja = "") {
     if (normJa(out) === normJa(from)) return to;
   for (const [from, to] of Object.entries(WORD_ORTHOGRAPHY)
     .sort((a, b) => b[0].length - a[0].length)) {
-    const re = new RegExp(`(^|[、。！？「」はがをにへでとも])${from}(?=$|[、。！？」はがをにへでとも])`, "g");
-    out = out.replace(re, `$1${to}`);
+    // Kanji boundary helps 昨日うみべ -> 昨日海辺, but verb okurigana must
+    // not be rewritten: 買いたいです is not 買痛いです (idempotency).
+    const boundary = /^(いたい|あつい|さむい)/.test(from) && out.includes("買" + from.slice(0, 2))
+      ? "(^|[、。！？「」はがをにへでとも])" : "(^|[、。！？「」はがをにへでとも一-龯])";
+    const re = new RegExp(`${boundary}${from}(?=$|[、。！？」はがをにへでとも])`, "g");
+    out = out.replace(re, (m, pre) => /[一-龯]/.test(pre) &&
+      "買食飲行来見聞話読書寝起働教住分思会知帰歩走泳乗待持使作売払借貸返送休遊歌踊笑泣怒驚疲調出入始終忘覚考".includes(pre) &&
+      /(たいです|ます|ました|て)$/.test(from) ? m : pre + to);
   }
   return out;
 }
@@ -270,6 +278,30 @@ export const EXACT_ALIGNMENTS = [
   A("大丈夫です。一緒に練習しましょう", "だいじょうぶです。いっしょに れんしゅうしましょう", "No pasa nada. Practiquemos juntos."),
   A("すごいですね。日本語で話しましょう", "すごいですね。にほんごで はなしましょう", "Qué bien. Hablemos en japonés."),
   A("私はAIの先生です", "わたしは えーあいの せんせいです", "Soy un tutor de inteligencia artificial."),
+  A("私もです", "わたしもです", "Yo también."),
+  A("はい、そうですか", "はい、そうですか", "Sí, ¿ah, sí?"),
+  A("はい、分かりました", "はい、わかりました", "Sí, entendido."),
+  A("はい", "はい", "Sí."),
+  A("いいえ", "いいえ", "No."),
+  A("そうですね", "そうですね", "Es verdad, ¿eh?"),
+  A("明日は？", "あしたは？", "¿Y mañana?"),
+  A("明後日は？", "あさっては？", "¿Y pasado mañana?"),
+  A("昨日は？", "きのうは？", "¿Y ayer?"),
+  A("今日は？", "きょうは？", "¿Y hoy?"),
+  A("今夜は？", "こんやは？", "¿Y esta noche?"),
+  A("週末は？", "しゅうまつは？", "¿Y el fin de semana?"),
+  A("来週は？", "らいしゅうは？", "¿Y la semana que viene?"),
+  A("誰とですか", "だれとですか", "¿Con quién?"),
+  A("いつからですか", "いつからですか", "¿Desde cuándo?"),
+  A("何色ですか", "なんいろですか", "¿De qué color?"),
+  A("あなたは好きですか", "あなたは すきですか", "¿Te gusta?"),
+  A("それはいくらですか", "それは いくらですか", "¿Cuánto cuesta eso?"),
+  A("別のですね", "べつのですね", "Es la otra, ¿eh?"),
+  A("子供たちは？", "こどもたちは？", "¿Y los niños?"),
+  A("大阪は？", "おおさかは？", "¿Y Osaka?"),
+  A("お茶は？", "おちゃは？", "¿Y el té?"),
+  A("なぜですか", "なぜですか", "¿Por qué?"),
+  A("どうしてですか", "どうしてですか", "¿Por qué?"),
 ];
 const EXACT_BY_JA = new Map(EXACT_ALIGNMENTS.map(x => [normJa(x.ja), x]));
 const EXACT_BY_KANA = new Map(EXACT_ALIGNMENTS.map(x => [normKana(x.kana), x]));
@@ -317,6 +349,12 @@ const ACCENTED_ES = { cafe: "café", platano: "plátano", melon: "melón",
 const esWord = w => ACCENTED_ES[w?.es] || w?.es || "";
 const FEM_ES = new Set(["estación","ciudad","casa","escuela","farmacia","tienda","calle","playa","montaña","noche","mañana","tarde","semana","mesa","silla","puerta","ventana","habitación","cocina","comida","bebida","fruta","verdura","carne","leche","cerveza","música","película","foto","carta","pregunta","respuesta","palabra","frase","historia","familia","madre","hermana","hija","mujer","persona","gente","mano","cabeza","cara","boca","nariz","oreja","espalda","pierna","rodilla","salud","enfermedad","medicina","fiebre","tos","lluvia","nieve","nube","luna","estrella","flor","hoja","llave","bolsa","camisa","falda","chaqueta","gorra","bicicleta","moto","oficina","empresa","reunión","clase","lección","pregunta"]);
 const MASC_ES = new Set(["día","mapa","problema","tema","programa","sistema","idioma","clima","sofá","café","té","pie","hotel","hospital","aeropuerto","supermercado","restaurante","parque","museo","cine","banco","mercado","puerto","puente","río","mar","lago","bosque","árbol","perro","gato","pájaro","pez","caballo","libro","cuaderno","lápiz","teléfono","ordenador","coche","tren","avión","barco","autobús","taxi","dinero","precio","billete","pasaporte","equipaje","baño","cuarto","jardín","techo","suelo","ojo","brazo","dedo","diente","cuello","hombro","estómago","corazón","padre","hermano","hijo","hombre","amigo","profesor","estudiante","trabajo","tiempo","año","mes","momento","lugar","país","pueblo","viaje","vuelo","desayuno","almuerzo","sushi","ramen","arroz","pan","queso","huevo","pescado","pollo","vino","zumo","azúcar","sal"]);
+const toPlace = w => {
+  const es = esWord(w);
+  if (!es || /^[A-ZÁÉÍÓÚÑ]/.test(es)) return `a ${es}`;
+  const art = withArticle(w);
+  return art.startsWith("el ") ? `al ${art.slice(3)}` : `a ${art}`;
+};
 const withArticle = w => {
   const es = esWord(w);
   if (!es || /^[A-ZÁÉÍÓÚÑ]/.test(es)) return es;
@@ -402,19 +440,23 @@ function templateAlignment(ja, kana, explanation) {
     [/^(.+?)を ください$/, w => `Deme ${esWord(w)}, por favor.`],
     [/^(.+?)は ありますか$/, w => `¿Tienen ${esWord(w)}?`],
     [/^(.+?)を みせて ください$/, w => `Enséñeme ${esWord(w)}.`],
-    [/^(.+?)に いきたいです$/, w => `Quiero ir a ${esWord(w)}.`],
+    [/^(.+?)に いきたいです$/, w => `Quiero ir ${toPlace(w)}.`],
     [/^(.+?)から きました$/, w => `Soy de ${esWord(w)}.`],
     [/^(.+?)に すんでいます$/, w => `Vivo en ${esWord(w)}.`],
-    [/^(.+?)に いきます$/, w => `Voy a ${esWord(w)}.`],
+    [/^(.+?)に いきます$/, w => `Voy ${toPlace(w)}.`],
     [/^(.+?)に います$/, w => `Estoy en ${esWord(w)}.`],
     [/^(.+?)が いたいです$/, w => `Me duele ${esWord(w)}.`],
-    [/^きのう (.+?)に いきました$/, w => `Ayer fui a ${esWord(w)}.`],
-    [/^あした (.+?)に いきます$/, w => `Mañana iré a ${esWord(w)}.`],
+    [/^きのう (.+?)に いきました$/, w => `Ayer fui ${toPlace(w)}.`],
+    [/^あした (.+?)に いきます$/, w => `Mañana iré ${toPlace(w)}.`],
     [/^(.+?)、おいしいね$/, w => `${cap(esWord(w))} está rico, ¿eh?`],
   ];
   for (const [re, make] of frames) if ((m = k.match(re))) {
     const w = word(m[1]); if (w) return done(make(w));
   }
+  if ((m = k.match(/^(.+?)は？$/))) { const w = word(m[1]);
+    if (w) return done(`¿Y ${withArticle(w)}?`); }
+  if ((m = k.match(/^(.+?)は どうですか$/))) { const w = word(m[1]);
+    if (w) return done(`¿Qué tal ${withArticle(w)}?`); }
   // Verb frames, with or without an object: すしを たべたいです etc.
   if ((m = k.match(/^(?:(.+?)を )?([ぁ-んー]+)$/))) {
     const vf = verbByForm(m[2]);
@@ -456,8 +498,263 @@ function templateAlignment(ja, kana, explanation) {
   return null;
 }
 
+
+// --- Cross-validation of the triplet (live15) ---------------------------
+// Shape checks alone let a free AI reply pair 寿司が食べたいです with the
+// reading ねこがねたいです or the Spanish "Quiero dormir mucho." The
+// reading must be the reading OF THAT sentence and the Spanish must not
+// introduce content words the Japanese does not contain.
+const READINGS = {
+  "私":"わたし","私たち":"わたしたち","彼女":"かのじょ","彼":"かれ","先生":"せんせい",
+  "学生":"がくせい","生徒":"せいと","日本語":"にほんご","日本":"にほん","日本人":"にほんじん",
+  "今日":"きょう","明日":"あした","昨日":"きのう","明後日":"あさって","今夜":"こんや",
+  "今":"いま","朝":"あさ","夜":"よる","昼":"ひる","晩":"ばん","午前":"ごぜん","午後":"ごご",
+  "毎日":"まいにち","毎週":"まいしゅう","先週":"せんしゅう","来週":"らいしゅう","今週":"こんしゅう",
+  "来週":"らいしゅう","今年":"ことし","去年":"きょねん","来年":"らいねん","週末":"しゅうまつ","時間":"じかん",
+  "天気":"てんき","雨":"あめ","雪":"ゆき","晴れ":"はれ","曇り":"くもり","風":"かぜ","雲":"くも",
+  "空":"そら","星":"ほし","月":"つき","太陽":"たいよう","海":"うみ","海辺":"うみべ","山":"やま",
+  "川":"かわ","森":"もり","島":"しま","橋":"はし","道":"みち","町":"まち","村":"むら","市":"し",
+  "駅":"えき","空港":"くうこう","薬局":"やっきょく","病院":"びょういん","学校":"がっこう",
+  "会社":"かいしゃ","銀行":"ぎんこう","郵便局":"ゆうびんきょく","図書館":"としょかん",
+  "美術館":"びじゅつかん","博物館":"はくぶつかん","映画館":"えいがかん","劇場":"げきじょう",
+  "公園":"こうえん","動物園":"どうぶつえん","水族館":"すいぞくかん","神社":"じんじゃ","寺":"てら",
+  "教会":"きょうかい","城":"しろ","塔":"とう","港":"みなと","市場":"いちば","店":"みせ",
+  "食堂":"しょくどう","喫茶店":"きっさてん","旅館":"りょかん","温泉":"おんせん","家":"いえ",
+  "部屋":"へや","台所":"だいどころ","風呂":"ふろ","寝室":"しんしつ","玄関":"げんかん",
+  "庭":"にわ","窓":"まど","壁":"かべ","床":"ゆか","天井":"てんじょう","階段":"かいだん",
+  "机":"つくえ","椅子":"いす","鍵":"かぎ","財布":"さいふ","傘":"かさ","帽子":"ぼうし",
+  "手袋":"てぶくろ","靴下":"くつした","服":"ふく","靴":"くつ","眼鏡":"めがね","本":"ほん",
+  "新聞":"しんぶん","雑誌":"ざっし","手紙":"てがみ","切符":"きっぷ","荷物":"にもつ",
+  "電話":"でんわ","電車":"でんしゃ","車":"くるま","自転車":"じてんしゃ","飛行機":"ひこうき",
+  "船":"ふね","家族":"かぞく","友達":"ともだち","子供":"こども","子ども":"こども",
+  "男":"おとこ","女":"おんな","人":"ひと","父":"ちち","母":"はは","兄":"あに","姉":"あね",
+  "弟":"おとうと","妹":"いもうと","息子":"むすこ","娘":"むすめ","夫":"おっと","妻":"つま",
+  "寿司":"すし","ご飯":"ごはん","肉":"にく","魚":"さかな","野菜":"やさい","果物":"くだもの",
+  "食べ物":"たべもの","飲み物":"のみもの","水":"みず","お茶":"おちゃ","酒":"さけ",
+  "牛乳":"ぎゅうにゅう","卵":"たまご","塩":"しお","砂糖":"さとう","醤油":"しょうゆ","味":"あじ",
+  "林檎":"りんご","蜜柑":"みかん","葡萄":"ぶどう","桃":"もも","梨":"なし","苺":"いちご",
+  "西瓜":"すいか","鮭":"さけ","鮪":"まぐろ","海老":"えび","蟹":"かに","鳥肉":"とりにく",
+  "豚肉":"ぶたにく","牛肉":"ぎゅうにく","味噌汁":"みそしる","料理":"りょうり",
+  "背中":"せなか","頭":"あたま","体":"からだ","顔":"かお","目":"め","耳":"みみ","鼻":"はな",
+  "口":"くち","手":"て","足":"あし","指":"ゆび","肩":"かた","首":"くび","お腹":"おなか",
+  "喉":"のど","歯":"は","舌":"した","血":"ち","骨":"ほね","髪":"かみ","心":"こころ",
+  "声":"こえ","力":"ちから","気持ち":"きもち","健康":"けんこう","病気":"びょうき",
+  "風邪":"かぜ","熱":"ねつ","咳":"せき","薬":"くすり","医者":"いしゃ","看護師":"かんごし",
+  "歯医者":"はいしゃ","警察":"けいさつ","消防士":"しょうぼうし","運転手":"うんてんしゅ",
+  "運転":"うんてん","仕事":"しごと","勉強":"べんきょう","練習":"れんしゅう","会話":"かいわ",
+  "旅行":"りょこう","予約":"よやく","質問":"しつもん","言葉":"ことば","文法":"ぶんぽう",
+  "漢字":"かんじ","映画":"えいが","音楽":"おんがく","写真":"しゃしん","洗濯":"せんたく",
+  "掃除":"そうじ","買い物":"かいもの","散歩":"さんぽ","運動":"うんどう","試験":"しけん",
+  "宿題":"しゅくだい","授業":"じゅぎょう","教室":"きょうしつ","辞書":"じしょ",
+  "将来":"しょうらい","環境":"かんきょう","経験":"けいけん","人工知能":"じんこうちのう",
+  "宇宙":"うちゅう","歴史":"れきし","お金":"おかね","京都":"きょうと","東京":"とうきょう",
+  "大阪":"おおさか","元気":"げんき","大丈夫":"だいじょうぶ","好き":"すき","大好き":"だいすき",
+  "痛い":"いたい","寒い":"さむい","暑い":"あつい","冷たい":"つめたい","温かい":"あたたかい",
+  "涼しい":"すずしい","便利":"べんり","有名":"ゆうめい","忙しい":"いそがしい",
+  "難しい":"むずかしい","易しい":"やさしい","楽しい":"たのしい","嬉しい":"うれしい",
+  "悲しい":"かなしい","新しい":"あたらしい","古い":"ふるい","大きい":"おおきい",
+  "小さい":"ちいさい","高い":"たかい","安い":"やすい","早い":"はやい","速い":"はやい",
+  "遅い":"おそい","近い":"ちかい","遠い":"とおい","多い":"おおい","少ない":"すくない",
+  "強い":"つよい","弱い":"よわい","明るい":"あかるい","暗い":"くらい","静か":"しずか",
+  "簡単":"かんたん","大切":"たいせつ","必要":"ひつよう","可能":"かのう","安全":"あんぜん",
+  "危険":"きけん","何を":"なにを","何が":"なにが","何ですか":"なんですか","何時":"なんじ",
+  "何曜日":"なんようび","何色":"なんいろ","何":"なに","誰":"だれ","別":"べつ","他":"ほか",
+  "月曜日":"げつようび","火曜日":"かようび","水曜日":"すいようび","木曜日":"もくようび",
+  "金曜日":"きんようび","土曜日":"どようび","日曜日":"にちようび","春":"はる","夏":"なつ",
+  "秋":"あき","冬":"ふゆ","花":"はな","桜":"さくら","犬":"いぬ","猫":"ねこ","鳥":"とり",
+  "馬":"うま","食べる":"たべる","食べます":"たべます","食べました":"たべました",
+  "食べて":"たべて","食べたい":"たべたい","飲む":"のむ","飲みます":"のみます","行く":"いく",
+  "行きます":"いきます","行きました":"いきました","行きたい":"いきたい","来る":"くる",
+  "来ます":"きます","来ました":"きました","見る":"みる","見ます":"みます","聞く":"きく",
+  "聞きます":"ききます","話す":"はなす","話します":"はなします","話せます":"はなせます",
+  "読む":"よむ","読みます":"よみます","書く":"かく","書きます":"かきます","買う":"かう",
+  "買います":"かいます","買いたい":"かいたい","寝る":"ねる","寝ます":"ねます","起きる":"おきる",
+  "起きます":"おきます","働く":"はたらく","働きます":"はたらきます","教える":"おしえる",
+  "教えます":"おしえます","教えています":"おしえています","住む":"すむ","住んでいます":"すんでいます",
+  "分かる":"わかる","分かります":"わかります","分かりました":"わかりました","思う":"おもう",
+  "思います":"おもいます","考える":"かんがえる","覚える":"おぼえる","忘れる":"わすれる",
+  "始める":"はじめる","終わる":"おわる","終わり":"おわり","出かける":"でかける","出る":"でる",
+  "入る":"はいる","帰る":"かえる","帰ります":"かえります","歩く":"あるく","走る":"はしる",
+  "泳ぐ":"およぐ","乗る":"のる","降りる":"おりる","止まる":"とまる","曲がる":"まがる",
+  "渡る":"わたる","着く":"つく","遅れる":"おくれる","急ぐ":"いそぐ","待つ":"まつ","持つ":"もつ",
+  "使う":"つかう","作る":"つくる","売る":"うる","払う":"はらう","借りる":"かりる","貸す":"かす",
+  "返す":"かえす","送る":"おくる","会う":"あう","知る":"しる","知っています":"しっています",
+  "休む":"やすむ","遊ぶ":"あそぶ","歌う":"うたう","踊る":"おどる","笑う":"わらう","泣く":"なく",
+  "怒る":"おこる","驚く":"おどろく","疲れる":"つかれる","調べる":"しらべる","調べたい":"しらべたい",
+  "調べました":"しらべました","手伝う":"てつだう","手伝います":"てつだいます",
+  "続ける":"つづける","続けましょう":"つづけましょう","続きます":"つづきます","頑張る":"がんばる",
+  "頑張って":"がんばって","楽しむ":"たのしむ","喜ぶ":"よろこぶ","困る":"こまる","助ける":"たすける",
+  "守る":"まもる","選ぶ":"えらぶ","決める":"きめる","比べる":"くらべる","並ぶ":"ならぶ",
+  "集まる":"あつまる","変わる":"かわる","増える":"ふえる","減る":"へる","上がる":"あがる",
+  "下がる":"さがる","進む":"すすむ","戻る":"もどる","通る":"とおる","届く":"とどく","似る":"にる",
+  "違う":"ちがう","合う":"あう","間に合う":"まにあう","気をつける":"きをつける","心配":"しんぱい",
+  "安心":"あんしん","相談":"そうだん","約束":"やくそく","計画":"けいかく","準備":"じゅんび",
+  "復習":"ふくしゅう","予習":"よしゅう","発音":"はつおん","単語":"たんご","例文":"れいぶん",
+  "意味":"いみ","理由":"りゆう","方法":"ほうほう","場合":"ばあい","問題":"もんだい","答え":"こたえ",
+  "正解":"せいかい","間違い":"まちがい","失敗":"しっぱい","成功":"せいこう","努力":"どりょく",
+  "目標":"もくひょう","夢":"ゆめ","希望":"きぼう","未来":"みらい","過去":"かこ","現在":"げんざい",
+  "最近":"さいきん","最初":"さいしょ","最後":"さいご","次":"つぎ","前":"まえ","後":"あと",
+  "上":"うえ","下":"した","中":"なか","外":"そと","右":"みぎ","左":"ひだり","東":"ひがし",
+  "西":"にし","南":"みなみ","北":"きた","近く":"ちかく","隣":"となり","間":"あいだ",
+  "午前中":"ごぜんちゅう","午後":"ごご","毎朝":"まいあさ","毎晩":"まいばん","今週末":"こんしゅうまつ",
+  "一":"いち","二":"に","三":"さん","四":"よん","五":"ご","六":"ろく","七":"なな","八":"はち",
+  "九":"きゅう","十":"じゅう","百":"ひゃく","千":"せん","万":"まん","円":"えん","歳":"さい",
+};
+for (const [kanji, kana] of Object.entries(WORD_ORTHOGRAPHY)) READINGS[kanji] ??= kana;
+for (const x of EXACT_ALIGNMENTS) READINGS[x.ja.replace(/[、。！？「」]/g, "")] ??=
+  x.kana.replace(/[\s、。！？「」]/g, "");
+const normReading = s => toHiragana(s).replace(/[\s　、。！？「」・]/g, "")
+  .replace(/づ/g, "ず").replace(/ぢ/g, "じ").replace(/ー/g, "")
+  .replace(/おう/g, "おお").replace(/えい/g, "ええ").replace(/を/g, "お");
+export function expectedReading(ja = "") {
+  const src = String(ja).replace(/[\s　]/g, "");
+  let out = "", unknown = [];
+  for (let i = 0; i < src.length;) {
+    let hit = null;
+    for (let n = Math.min(12, src.length - i); n >= 1; n--) {
+      const part = src.slice(i, i + n);
+      if (READINGS[part]) { hit = [part, READINGS[part]]; break; }
+    }
+    if (hit) { out += hit[1]; i += hit[0].length; continue; }
+    const latin = src.slice(i).match(/^(Alberto|Yuki|Ren|Aoi)/);
+    if (latin) { out += { Alberto:"あるべると", Yuki:"ゆき", Ren:"れん", Aoi:"あおい" }[latin[1]];
+      i += latin[1].length; continue; }
+    const ch = src[i];
+    if (/[ぁ-んァ-ヶー]/.test(ch)) out += toHiragana(ch);
+    else if (/[一-龯]/.test(ch)) { unknown.push(ch); out += ch; }
+    else if (!/[、。！？「」・]/.test(ch)) out += ch.toLowerCase();
+    i++;
+  }
+  return { kana: normReading(out), unknown };
+}
+// Spanish content glosses: a known content word in es_exact whose Japanese
+// counterpart is absent from the sentence means the Spanish says something
+// else (sol for 雨, aeropuerto for 駅, dormir for 食べたい).
+const foldEs = s => String(s || "").toLowerCase().normalize("NFD")
+  .replace(/[\u0300-\u036f]/g, "");
+const ES_SYNONYM_KANA = { sol:["たいよう","はれ"], dorm:["ねる","ねます","ねたい","すいみん"],
+  com:["たべる","たべます","たべたい","たべもの"], beb:["のむ","のみます","のみもの"],
+  gust:["すき","だいすき"], encant:["だいすき","すき"], quiero:["ほしい","たい"],
+  quieres:["ほしい","たい"], quiere:["ほしい","たい"], puedo:["できる","できます"],
+  puede:["できる","できます"], entiendo:["わかる","わかります"], entiendo2:["わかる"],
+  profesor:["せんせい"], profesora:["せんせい"], estudiante:["がくせい","せいと"],
+  medico:["いしゃ"], manana:["あした","あさ"], hoy:["きょう"], ayer:["きのう"],
+  ahora:["いま"], aqui:["ここ"], alli:["あそこ"], donde:["どこ"], cuando:["いつ"],
+  quien:["だれ"], cuanto:["いくら","いくつ"], cual:["どれ","どちら"], frio:["さむい","つめたい"],
+  calor:["あつい"], caliente:["あつい","あたたかい"], lluvia:["あめ"], llovera:["あめ"], llover:["あめ"], nieve:["ゆき"], nevara:["ゆき"], nevar:["ゆき"],
+  viento:["かぜ"], nube:["くも"], tiempo:["てんき","じかん"], bien:["げんき","いい","よく"],
+  mal:["わるい","だめ"], feliz:["うれしい","しあわせ"], triste:["かなしい"],
+  cansado:["つかれた","つかれました","つかれ"], cansada:["つかれた","つかれました"],
+  hambre:["おなか","すいた","すきました"], sed:["のど","かわいた"],
+  casa:["いえ","うち"], ciudad:["まち","し"], pueblo:["むら","まち"],
+  grande:["おおきい"], pequeno:["ちいさい"], nuevo:["あたらしい"], viejo:["ふるい"],
+  rapido:["はやい"], lento:["おそい"], caro:["たかい"], barato:["やすい"],
+  alto:["たかい"], bajo:["ひくい"], largo:["ながい"], corto:["みじかい"],
+  fuerte:["つよい"], debil:["よわい"], facil:["やさしい","かんたん"],
+  dificil:["むずかしい"], interesante:["おもしろい"], aburrido:["つまらない"],
+  divertido:["たのしい"], ocupado:["いそがしい"], famoso:["ゆうめい"],
+  importante:["たいせつ"], necesario:["ひつよう"], posible:["かのう"],
+  seguro:["あんぜん"], peligroso:["きけん"], bonito:["きれい","かわいい"],
+  limpio:["きれい"], sucio:["きたない"], oscuro:["くらい"], tranquilo:["しずか"],
+  util:["べんり","やくにたつ"], especial:["とくべつ"], normal:["ふつう"],
+  increible:["すごい"], maravilloso:["すばらしい"], terrible:["ひどい"],
+  delicioso:["おいしい"], comodo:["べんり"], incomodo:["ふべん"],
+  japones:["にほんご","にほんじん","にほん"], espanol:["すぺいんご","すぺいん"],
+  ingles:["えいご","いぎりす"], japon:["にほん"], espana:["すぺいん"],
+  tokio:["とうきょう"], kioto:["きょうと"], osaka:["おおさか"],
+  voy:["いく","いきます","いきたい"], vas:["いく","いきます"], va:["いく","いきます"],
+  fui:["いきました","いく"], ire:["いきます","いく"], venir:["くる","きます"],
+  vengo:["くる","きます"], volver:["かえる","かえります"], vuelvo:["かえる"],
+  ver:["みる","みます"], veo:["みる","みます"], oir:["きく","ききます"],
+  escuchar:["きく","ききます"], hablar:["はなす","はなします","はなせます"],
+  hablo:["はなす","はなします","はなせます"], leer:["よむ","よみます"],
+  escribir:["かく","かきます"], estudiar:["べんきょう"], trabajar:["はたらく","しごと"],
+  comprar:["かう","かいます","かいたい"], vender:["うる","うります"],
+  despertar:["おきる","おきます"], correr:["はしる","はしります"],
+  caminar:["あるく","あるきます"], nadar:["およぐ","およぎます"],
+  viajar:["りょこう"], cocinar:["りょうり"], ensenar:["おしえる","おしえています"],
+  aprender:["ならう","べんきょう"], pensar:["おもう","かんがえる"],
+  ayudar:["てつだう","てつだいます","たすけ"], esperar:["まつ","まちます"],
+  buscar:["さがす","さがします","しらべる"], encontrar:["みつける"],
+  usar:["つかう","つかいます"], hacer:["する","します","しなければ","しなきゃ","しなけれ"], crear:["つくる"],
+  jugar:["あそぶ","あそびます"], cantar:["うたう","うたいます"],
+  bailar:["おどる","おどります"], abrir:["あける","あけます"],
+  cerrar:["しめる","しめます"], empezar:["はじめる","はじめます"],
+  terminar:["おわる","おわります"], descansar:["やすむ","やすみます"],
+  vivir:["すむ","すんでいます","いきる"], vivo:["すむ","すんでいます"],
+  conocer:["しる","しっています"], recordar:["おぼえる","おぼえています"],
+  olvidar:["わすれる"], preguntar:["きく","しつもん"], responder:["こたえる","こたえ"],
+  llamar:["でんわ"], enviar:["おくる"], recibir:["もらう"], dar:["あげる"],
+  pagar:["はらう"], reservar:["よやく"], entrar:["はいる"], salir:["でる","でかける","でかけ"],
+  subir:["のぼる"], bajar:["おりる"], sentarse:["すわる"], levantar:["たつ","おきる"],
+  morir:["しぬ"], nacer:["うまれる"], casarse:["けっこん"],
+  gracias:["ありがとう"], hola:["こんにちは","おはよう","こんばんは"],
+  adios:["さようなら","またね"], secreto:["ひみつ"], correcto:["せいかい"],
+  pregunta:["しつもん"], respuesta:["こたえ"], palabra:["ことば"],
+  gramatica:["ぶんぽう"], vocabulario:["ごい","ことば"], pronunciacion:["はつおん"],
+  leccion:["れっすん","じゅぎょう"], examen:["しけん"], deberes:["しゅくだい"],
+  familia:["かぞく"], madre:["はは","おかあさん"], padre:["ちち","おとうさん"],
+  hijo:["むすこ","こども"], hija:["むすめ","こども"], hermano:["きょうだい","あに","おとうと"],
+  hermana:["しまい","あね","いもうと"], marido:["おっと"], mujer:["つま","おんな"],
+  esposa:["つま"], amigo:["ともだち"], amiga:["ともだち"], nino:["こども","おとこのこ"],
+  nina:["おんなのこ","こども"], persona:["ひと"], hombre:["おとこ"], gente:["ひとびと","ひと"],
+  amor:["あい"], felicidad:["しあわせ"], miedo:["こわさ","こわい"], esperanza:["きぼう"],
+  recuerdo:["おもいで"], verdad:["ほんとう"], mentira:["うそ"], promesa:["やくそく"],
+  broma:["じょうだん"], risa:["わらい"], sonrisa:["えがお"], vida:["いのち","せいかつ"],
+  muerte:["し"], salud:["けんこう"], enfermedad:["びょうき"], medicina:["くすり"],
+  fiebre:["ねつ"], tos:["せき"], dolor:["いたみ","いたい"], ejercicio:["うんどう"],
+  deporte:["スポーツ","すぽーつ"], dieta:["だいえっと"], peso:["たいじゅう"],
+  altura:["しんちょう"], naturaleza:["しぜん"], arbol:["き"], flor:["はな"],
+  cerezo:["さくら"], hoja:["は"], bosque:["もり"], montana:["やま"], rio:["かわ"],
+  lago:["みずうみ"], mar:["うみ"], playa:["うみべ"], isla:["しま"], volcan:["かざん"],
+  cielo:["そら"], luna:["つき"], estrella:["ほし"], planeta:["わくせい"],
+  tierra:["ちきゅう","つち"], espacio:["うちゅう"], universo:["うちゅう"],
+  galaxia:["ぎんが"], terremoto:["じしん"], tormenta:["あらし"], trueno:["かみなり"],
+  niebla:["きり"], hielo:["こおり"], fuego:["ひ"], aire:["くうき"], arena:["すな"],
+  piedra:["いし"], campo:["はたけ","いなか"], parque:["こうえん"], zoo:["どうぶつえん"],
+  animal:["どうぶつ"], perro:["いぬ"], gato:["ねこ"], pajaro:["とり"], pez:["さかな"],
+  caballo:["うま"], vaca:["うし"], oveja:["ひつじ"], conejo:["うさぎ"], raton:["ねずみ"],
+  oso:["くま"], lobo:["おおかみ"], zorro:["きつね"], elefante:["ぞう"], leon:["らいおん"],
+  tigre:["とら"], mono:["さる"], delfin:["いるか"], ballena:["くじら"], tiburon:["さめ"],
+  tortuga:["かめ"], serpiente:["へび"], rana:["かえる"], mariposa:["ちょう"],
+  abeja:["はち"], arana:["くも"], dinosaurio:["きょうりゅう"], dragon:["りゅう"],
+};
+const ES_GLOSS_KANA = new Map();
+for (const w of WORD_INDEX.values()) {
+  const key = foldEs(w.es).split(" ")[0];
+  if (key.length >= 3 && !ES_GLOSS_KANA.has(key)) ES_GLOSS_KANA.set(key, []);
+  if (key.length >= 3) ES_GLOSS_KANA.get(key).push(normReading(w.kana));
+}
+for (const [es, kanas] of Object.entries(ES_SYNONYM_KANA))
+  ES_GLOSS_KANA.set(es, kanas.map(normReading));
+const ES_STOP = new Set(["que","con","para","por","una","uno","los","las","del","este","esta",
+  "esto","ese","esa","eso","muy","mas","tambien","cuando","donde","como","pero","porque",
+  "entonces","ahora","hoy","ayer","manana","aqui","alli","bien","mal","gracias","hola",
+  "adios","quiero","quieres","quiere","puedo","puede","tengo","tienes","tiene","estoy",
+  "estas","esta","estan","soy","eres","somos","vamos","voy","vas","siempre","nunca",
+  "mucho","mucha","poco","poca","otro","otra","mismo","misma","todo","toda","nada",
+  "algo","alguien","nadie","cada","solo","sola","ya","todavia","aun","asi","tan","tal",
+  "poder","podemos","tener","tenemos","tenia","hacer","hacemos","salir","salimos"]);
+export function spanishContentMismatch(kana, es) {
+  const k = normReading(kana);
+  const words = foldEs(es).replace(/[^a-zñ\s]/g, " ").split(/\s+/).filter(Boolean);
+  const bad = [];
+  for (const raw of words) {
+    if (ES_STOP.has(raw)) continue;
+    const w = raw.replace(/(mente|ando|iendo|ado|ada|ados|adas|ar|er|ir|o|a|e|es|s)$/, "");
+    for (const cand of [raw, w, raw.replace(/s$/, ""), raw.replace(/es$/, "")]) {
+      if (cand.length < 3 || ES_STOP.has(cand)) continue;
+      const kanas = ES_GLOSS_KANA.get(cand);
+      if (!kanas) continue;
+      if (!kanas.some(x => x && k.includes(x))) bad.push(raw);
+      break;
+    }
+  }
+  return bad;
+}
+
 const EXPLANATION_MARKERS = /mini-lección|frase útil|casual,|corrección:|pregunta:|mini-broma|palabra del día|según wikipedia|fuente:|quiz:|vocabulario de|gramática \(|en japonés se pregunta|se pregunta:|repítelo|prueba:|di «|xp\b/i;
-export function validateAlignment(turn = {}) {
+export function validateAlignment(turn = {}, { strict = false } = {}) {
   const ja = String(turn.ja || "").trim(), kana = String(turn.kana || "").trim();
   const es = String(turn.es_exact || turn.es || "").trim();
   const spoken = String(turn.spoken_ja || ja).trim();
@@ -495,6 +792,16 @@ export function validateAlignment(turn = {}) {
         !(reading === "きょう" && ja.includes("京都")) &&
         !ja.includes(kanji) && !/「[^」]*」/.test(ja))
       errors.push(`kanji-missing-${kanji}`);
+  if (ja && kana) {
+    const exp = expectedReading(ja);
+    if (!exp.unknown.length && exp.kana !== normReading(kana))
+      errors.push("kana-reading-mismatch");
+    if (strict && exp.unknown.length) errors.push("kana-unverifiable");
+    if (strict && es) {
+      const bad = spanishContentMismatch(kana, es);
+      if (bad.length) errors.push("es-content-mismatch:" + bad.join(","));
+    }
+  }
   return { ok: errors.length === 0, errors };
 }
 
@@ -526,6 +833,14 @@ export function alignTurn(input = {}, { phrases = [] } = {}) {
     // translation is known, keeping the real answer as the explanation.
     const safe = EXACT_BY_JA.get(normJa("日本語で話しましょう"));
     ja = safe.ja; kana = safe.kana; exact = safe.es; method = "fallback-safe";
+  }
+  // Orthography fixes may change a particle in ja only (すしを好きです ->
+  // 寿司が好きです): mirror it in the reading so the pair stays one sentence.
+  if (expectedReading(ja).kana !== normReading(kana)) {
+    for (const [from, to] of [["を", "が"], ["が", "を"], ["は", "が"], ["が", "は"]]) {
+      const cand = kana.replace(from, to);
+      if (cand !== kana && expectedReading(ja).kana === normReading(cand)) { kana = cand; break; }
+    }
   }
   exact = sentenceEs(exact, ja);
   const spoken = naturalJapanese(input.spoken_ja || ja).replace(/\s+/g, "");

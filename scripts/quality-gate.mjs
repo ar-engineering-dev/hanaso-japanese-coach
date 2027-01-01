@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import { TUTORS, SCENARIOS } from "../src/core.js";
 import { createCoach } from "../src/coach.js";
-import { createAiClient, parseAiTurn } from "../src/ai.js";
+import { buildMessages, createAiClient, parseAiTurn } from "../src/ai.js";
 import { runFluidBenchmark, REUSE_ADAPTERS } from "../src/quality.js";
 import { pickJapaneseVoice, naturalJapaneseSpeech, dictionaryTranslate } from "../src/speech.js";
 import { AVATAR_MODELS, VISEME_SHAPES } from "../src/avatar3d.js";
@@ -57,6 +57,40 @@ const abilityTurn = await makeCoach({ ai: { enabled: true,
     ask: async () => { abilityAiCalls++; return { ok: false, error: "bad-reply" }; } } })
   .answerAsync("sabes hablar en japonés");
 const salvagedAi = parseAiTurn("{ja_simple: 'はい、日本語が話せます', kana_hiragana: 'はい、にほんごが はなせます', es_exact: 'Sí, sé hablar japonés.', explanation_es: 'Claro, practiquemos.'}");
+
+// live15: hedged free routes (slow first route must not block a fast
+// second), rate-limit cooldown, and context-carrying prompt.
+const validTurn = '{"ja_simple":"はい、続けましょう","kana_hiragana":"はい、つづけましょう","es_exact":"Sí, sigamos.","explanation_es":"Seguimos."}';
+let hedgeCalls = 0;
+const hedged = createAiClient({ provider: "free" }, { hedgeMs: 30, timeoutMs: 3000,
+  fetchImpl: async (url, opts = {}) => { hedgeCalls++;
+    if (hedgeCalls === 1) return new Promise((_, reject) => {
+      const t = setTimeout(() => reject(new Error("slow")), 5000);
+      opts.signal?.addEventListener("abort", () => { clearTimeout(t);
+        reject(Object.assign(new Error("abort"), { name: "AbortError" })); }); });
+    return { ok: true, status: 200, text: async () => validTurn }; } });
+const hedgeStart = Date.now();
+const hedgedResult = await hedged.ask({ tutor: TUTORS[0], scenario: SCENARIOS[4],
+  history: [], text: "algo", state: {} });
+const hedgeMsElapsed = Date.now() - hedgeStart;
+let cooldownCalls = [];
+const cooling = createAiClient({ provider: "free" }, { hedgeMs: 10000, timeoutMs: 3000,
+  fetchImpl: async (url) => { cooldownCalls.push(String(url));
+    return cooldownCalls.length === 1
+      ? { ok: false, status: 429, text: async () => "" }
+      : { ok: true, status: 200, text: async () => validTurn }; } });
+await cooling.ask({ tutor: TUTORS[0], scenario: SCENARIOS[4], history: [], text: "uno", state: {} });
+cooldownCalls = [];
+const cooledResult = await cooling.ask({ tutor: TUTORS[0], scenario: SCENARIOS[4],
+  history: [], text: "dos", state: {} });
+const ctxMessages = buildMessages({ tutor: TUTORS[0], scenario: SCENARIOS[4],
+  history: [{ role: "user", content: "quiero ir a Osaka" },
+    { role: "assistant", content: "大阪に行きたいです" },
+    { role: "user", content: "¿y mañana?" }],
+  text: "¿y mañana?",
+  state: { context: { input: "quiero ir a Osaka", ja: "大阪に行きたいです",
+    es_exact: "Quiero ir a Osaka." }, pending: null } });
+
 const indexHtml = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const checks = {
   abilityLocalNoAi: abilityAiCalls === 0 && abilityTurn.source === "local-language" &&
@@ -98,6 +132,13 @@ const checks = {
   adversarial: report.adversarial?.ok === true,
   semantic: report.semantic?.ok === true,
   alignmentComplete: report.alignmentRate === 1 && report.fallbackSafe === 0,
+  aiAlignmentBenchmark: report.aiAlignment?.ok === true,
+  hedgedFreeRoutes: hedgedResult.ok === true && hedgeMsElapsed < 2000,
+  rateLimitCooldown: cooledResult.ok === true &&
+    !cooldownCalls.some(u => /model=openai(&|$)/.test(u) && !/openai-fast/.test(u)),
+  contextPrompt: /tema anterior del alumno: quiero ir a Osaka/.test(ctxMessages[0].content) &&
+    ctxMessages.filter(m => m.role === "user" && m.content.includes("¿y mañana?")).length === 1 &&
+    /<<<ALUMNO>>>/.test(ctxMessages.at(-1).content),
 };
 const out = { ok: Object.values(checks).every(Boolean), checks, report, adapters: REUSE_ADAPTERS };
 fs.mkdirSync(new URL("../e2e-artifacts/", import.meta.url), { recursive: true });
@@ -108,5 +149,5 @@ console.log(JSON.stringify({ ok: out.ok, checks, turns: report.turns,
   fallbackRate: report.fallbackRate, uniqueJapaneseRate: report.uniqueJapaneseRate,
   failures: report.failures, adversarial: report.adversarial,
   semantic: report.semantic, alignmentRate: report.alignmentRate,
-  fallbackSafe: report.fallbackSafe }, null, 2));
+  fallbackSafe: report.fallbackSafe, aiAlignment: report.aiAlignment }, null, 2));
 process.exit(out.ok ? 0 : 1);

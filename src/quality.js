@@ -1,6 +1,7 @@
 // Approval-cycle benchmark: fluid interaction, not three canned phrases.
 // A release fails here before a human ever has to test it.
-import { validateAlignment } from "./alignment.js?v=20270101-live14";
+import { validateAlignment } from "./alignment.js?v=20270101-live15";
+import { parseAiTurn } from "./ai.js?v=20270101-live15";
 export const QUALITY_THRESHOLDS = Object.freeze({
   minTurns: 60, minTopics: 12, minPassRate: 0.95, maxFallbackRate: 0.05,
   minUniqueJapaneseRate: 0.75, maxConsecutiveRepeats: 0,
@@ -60,7 +61,7 @@ export const SEMANTIC_BENCHMARK = [
    "れべるを しらべましょう", "Vamos a comprobar tu nivel.", /nivel estimado/),
  S("sabes hablar en japonés", "はい、日本語が話せます",
    "はい、にほんごが はなせます", "Sí, sé hablar japonés.", /tutor de japonés|kanji e hiragana/),
- S("quiero comer sushi", "寿司が食べたいです", "すしを たべたいです",
+ S("quiero comer sushi", "寿司が食べたいです", "すしが たべたいです",
    "Quiero comer sushi.", /sushi|すし/),
 ];
 export function runSemanticBenchmark(makeCoach) {
@@ -109,6 +110,23 @@ export const ADVERSARIAL_BENCHMARK = [
    ["no sé hablar japonés",/No pasa nada|practiquemos/]]),
  A("points-question",[["¿cómo consigo más puntos?",/2 XP.*15 XP|15 XP/,/\*\*|inventarme|aprendiendo a medir|superpoderes/],
    ["¿cuántos XP tengo?",/XP en tu perfil/,/\*\*/],["¿para qué sirven los puntos?",/Así se ganan|suma 2 XP/,/\*\*/]]),
+ A("ellipsis-time-place",[["quiero ir a Osaka mañana",/大阪に行きたい|Quiero ir a Osaka/],
+   ["¿y pasado mañana?",/明後日は|pasado mañana|Seguimos/],
+   ["¿y en tren?",/電車は|tren/],["¿cuánto cuesta eso?",/それはいくら|precio/]]),
+ A("ellipsis-food",[["me gusta el café",/コーヒー|cafe/],["¿y el té?",/お茶は|té/,/Entendido: y el té, no/],
+   ["a mí también",/私もです|Yo también/],["¿por qué?",/té|Seguimos/]]),
+ A("ellipsis-questions",[["ayer fui a la playa",/海辺|playa/],["¿con quién?",/誰と|Con quién/],
+   ["¿y mañana?",/明日は|Seguimos/]]),
+ A("ellipsis-family",[["mi mujer es japonesa",/japonesa/],["¿y tus hijos?",/子供たちは|niños/]]),
+ A("ellipsis-shopping",[["quiero comprar una chaqueta",/ジャケット|chaqueta/,/買痛い/],
+   ["¿de qué color?",/何色|color/],["esa no, la otra",/別の|otra/]]),
+ A("ellipsis-weather-place",[["hace frío hoy",/寒い|frío/],["¿y mañana?",/明日は|Seguimos/],
+   ["¿y en Osaka?",/大阪は|Osaka/]]),
+ A("ellipsis-work",[["trabajo como programador",/programador/],["¿desde cuándo?",/いつから|Desde cuándo/],
+   ["¿te gusta?",/好きですか|te gusta/]]),
+ A("bare-yes-no",[["no, eso no",/分かりました|eso no/],["sí",/はい|entendido/],["vale",/よかった|Perfecto/]]),
+ A("opinion-followup",[["¿qué opinas de la inteligencia artificial?",/人工知能|IA/],
+   ["¿por qué piensas eso?",/なぜ|inteligencia artificial|porque/i]]),
 ];
 export function runAdversarialBenchmark(makeCoach) {
   const rows = [];
@@ -135,6 +153,56 @@ export function runAdversarialBenchmark(makeCoach) {
     failures: rows.filter(r=>!r.pass).map(({sequence,input,ja,kana,es,explanation_es,alignment}) =>
       ({sequence,input,ja,kana,es,explanation_es:(explanation_es||"").slice(0,160),alignment})) };
 }
+
+// Adversarial AI triplet corpus: free gateways return plausible-looking
+// JSON whose three lines describe different sentences. Every reject case
+// must be refused (next route / offline fallback), every accept case kept.
+const AI_CASES = [
+  ["accept-sushi", { ja_simple:"寿司が食べたいです", kana_hiragana:"すしが たべたいです",
+    es_exact:"Quiero comer sushi.", explanation_es:"A mí también." }, true],
+  ["accept-station", { ja_simple:"駅はどこですか", kana_hiragana:"えきは どこですか",
+    es_exact:"¿Dónde está la estación?", explanation_es:"Por allí." }, true],
+  ["accept-rain", { ja_simple:"明日は雨です", kana_hiragana:"あしたは あめです",
+    es_exact:"Mañana lloverá.", explanation_es:"Lleva paraguas." }, true],
+  ["accept-teacher", { ja_simple:"私は日本語の先生です", kana_hiragana:"わたしは にほんごの せんせいです",
+    es_exact:"Soy profesora de japonés.", explanation_es:"Encantada." }, true],
+  ["reject-kana-other-sentence", { ja_simple:"寿司が食べたいです", kana_hiragana:"ねこが ねたいです",
+    es_exact:"Quiero comer sushi.", explanation_es:"x" }, false],
+  ["reject-es-other-verb", { ja_simple:"寿司が食べたいです", kana_hiragana:"すしが たべたいです",
+    es_exact:"Quiero dormir mucho.", explanation_es:"x" }, false],
+  ["reject-es-other-place", { ja_simple:"駅はどこですか", kana_hiragana:"えきは どこですか",
+    es_exact:"¿Dónde está el aeropuerto?", explanation_es:"x" }, false],
+  ["reject-es-antonym-weather", { ja_simple:"明日は雨です", kana_hiragana:"あしたは あめです",
+    es_exact:"Mañana hará sol.", explanation_es:"x" }, false],
+  ["reject-kana-other-person", { ja_simple:"私は学生です", kana_hiragana:"わたしは せんせいです",
+    es_exact:"Soy estudiante.", explanation_es:"x" }, false],
+  ["reject-legacy-long-es", { ja:"調べたいですね", kana:"しらべたいですね",
+    es:"Ah, este es el debate de la mañana. Prepara la mochila y dime a qué hora salimos." }, false],
+  ["reject-plain-text", "Claro, mañana salimos temprano.", false],
+  ["reject-markdown-only", "**Palabra del día:** もらえます", false],
+  ["reject-question-mismatch", { ja_simple:"駅はどこですか", kana_hiragana:"えきは どこですか",
+    es_exact:"La estación está allí.", explanation_es:"x" }, false],
+  ["reject-negation-mismatch", { ja_simple:"日本語が分かりません", kana_hiragana:"にほんごが わかりません",
+    es_exact:"Entiendo japonés.", explanation_es:"x" }, false],
+  ["reject-number-mismatch", { ja_simple:"今は3時です", kana_hiragana:"いまは さんじです",
+    es_exact:"Son las 5.", explanation_es:"x" }, false],
+  ["accept-salvage-single-quotes",
+    "{ja_simple: 'はい、日本語が話せます', kana_hiragana: 'はい、にほんごが はなせます', es_exact: 'Sí, sé hablar japonés.', explanation_es: 'Claro.'}", true],
+];
+export function runAiAlignmentBenchmark() {
+  const rows = AI_CASES.map(([name, input, shouldAccept]) => {
+    const turn = parseAiTurn(typeof input === "string" ? input : JSON.stringify(input));
+    return { name, shouldAccept, accepted: !!turn,
+      pass: !!turn === shouldAccept && (!turn || validateAlignment(turn, { strict: true }).ok) };
+  });
+  const repeat = parseAiTurn(JSON.stringify(AI_CASES[0][1]),
+    { previousJa: "寿司が食べたいです" });
+  rows.push({ name: "reject-repeat-previous", shouldAccept: false,
+    accepted: !!repeat, pass: repeat === null });
+  return { turns: rows.length, passed: rows.filter(r => r.pass).length,
+    ok: rows.every(r => r.pass), failures: rows.filter(r => !r.pass) };
+}
+
 export function runFluidBenchmark(coach, makeCoach = null) {
   const rows = FLUID_BENCHMARK.map(c => {
     const r = coach.answer(c.input);
@@ -161,8 +229,10 @@ export function runFluidBenchmark(coach, makeCoach = null) {
       ({topic,input,ja,kana,es,explanation_es:(explanation_es||"").slice(0,160),alignment,source})) };
   const t = QUALITY_THRESHOLDS;
   if (makeCoach) { report.adversarial = runAdversarialBenchmark(makeCoach);
-    report.semantic = runSemanticBenchmark(makeCoach); }
-  report.ok = (!report.adversarial || report.adversarial.ok) &&
+    report.semantic = runSemanticBenchmark(makeCoach);
+    report.aiAlignment = runAiAlignmentBenchmark(); }
+  report.ok = (!report.aiAlignment || report.aiAlignment.ok) &&
+    (!report.adversarial || report.adversarial.ok) &&
     (!report.semantic || report.semantic.ok) &&
     report.alignmentRate >= t.minAlignmentRate &&
     report.fallbackSafe <= t.maxFallbackSafe &&

@@ -67,8 +67,10 @@ Optional AI (`src/ai.js`, start-screen ⚙️): any OpenAI-compatible chat
 endpoint — Ollama local preset (`http://localhost:11434/v1`, free; run
 `ollama serve` with `OLLAMA_ORIGINS=*` for browser access) or a custom
 base URL/model/key. The key is stored only in the browser and sent only
-to the configured endpoint. The model must reply `{ja,kana,es,
-correction_es}` JSON; drill scoring and controls stay deterministic, and
+to the configured endpoint. The model must reply aligned `{ja_simple,kana_hiragana,es_exact,
+explanation_es,correction_es}` JSON (kanji sentence, its exact hiragana
+reading, its exact Spanish translation; detail separate), cross-validated
+before display; drill scoring and controls stay deterministic, and
 any AI error/timeout/invalid reply falls back to the offline coach.
 
 ## Free adaptive conversation and profiles

@@ -6,12 +6,12 @@
 //  correction_es,score,xp,answered,next_prompt,hint,done}
 // ja/kana/es are ONE aligned sentence (natural kanji / hiragana reading /
 // exact Spanish); every other word lives in explanation_es. See alignment.js.
-import { findPhrase, scenarioTurn, shadowScore } from "./core.js?v=20270101-live14";
-import { PHRASEBOOK, WORDS, matchConversation } from "./conversation.js?v=20270101-live14";
-import { detectCorrection, engage, estimateLevel, focusWords, levelLabel } from "./adaptive.js?v=20270101-live14";
-import { lookupWord, REVERSE_INDEX, matchKnowledge, compose, japaneseNumber } from "./knowledge.js?v=20270101-live14";
-import { isSearchableQuestion, searchRelevance } from "./live.js?v=20270101-live14";
-import { alignTurn, hourReading, minuteReading, stripMarkdown } from "./alignment.js?v=20270101-live14";
+import { findPhrase, scenarioTurn, shadowScore } from "./core.js?v=20270101-live15";
+import { PHRASEBOOK, WORDS, matchConversation } from "./conversation.js?v=20270101-live15";
+import { detectCorrection, engage, estimateLevel, focusWords, levelLabel } from "./adaptive.js?v=20270101-live15";
+import { lookupWord, REVERSE_INDEX, matchKnowledge, compose, japaneseNumber } from "./knowledge.js?v=20270101-live15";
+import { isSearchableQuestion, searchRelevance } from "./live.js?v=20270101-live15";
+import { alignTurn, hourReading, minuteReading, stripMarkdown } from "./alignment.js?v=20270101-live15";
 
 const fold = s => (s || "").toLowerCase().normalize("NFD")
   .replace(/[\u0300-\u036f]/g, "").replace(/[¿?¡!.,;:]/g, " ").replace(/\s+/g, " ").trim();
@@ -164,6 +164,95 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
           yes && ctx ? `Perfecto, seguimos con «${ctx.input}». Dime una palabra clave y te hago un ejemplo en japonés.`
                      : "Vale, cambiamos. ¿Qué tema quieres ahora?",
           { pending:null, keepContext:true });
+    }
+    // Elliptical follow-ups (live15): "¿y mañana?", "¿con quién?",
+    // "¿y el té?" refer to the previous topic; never restart, never
+    // misread them as negation or a new generic topic.
+    const ellipsisTime = q.match(/^y (manana|pasado manana|ayer|hoy|esta noche|el fin de semana|la semana que viene)$/);
+    if (ellipsisTime) {
+      const when = { manana:["明日は？","あしたは？","mañana"],
+        "pasado manana":["明後日は？","あさっては？","pasado mañana"],
+        ayer:["昨日は？","きのうは？","ayer"], hoy:["今日は？","きょうは？","hoy"],
+        "esta noche":["今夜は？","こんやは？","esta noche"],
+        "el fin de semana":["週末は？","しゅうまつは？","el fin de semana"],
+        "la semana que viene":["来週は？","らいしゅうは？","la semana que viene"] }[ellipsisTime[1]];
+      return ctx
+        ? turn(when[0], when[1],
+            `¿Y ${when[2]}? Seguimos con «${ctx.input}»: cuéntame el plan para ${when[2]} y lo decimos en japonés paso a paso.`,
+            { keepContext:true, pending:"ellipsis-time", source:"local-context" })
+        : turn(when[0], when[1],
+            `¿${when[2][0].toUpperCase()+when[2].slice(1)} qué? Todavía no tenemos un tema; dime de qué hablamos.`,
+            { answered:false, keepContext:true, source:"local-context" });
+    }
+    if (/^(con quien|con quien vas|con quien fuiste)$/.test(q))
+      return ctx
+        ? turn("誰とですか", "だれとですか",
+            `¿Con quién? Hablando de «${ctx.input}»: en japonés, だれとですか (dare to desu ka). ¿Con tu familia o con amigos?`,
+            { keepContext:true, source:"local-context" })
+        : turn("誰とですか", "だれとですか", "¿Con quién qué? Dime de qué plan hablamos.",
+            { answered:false, keepContext:true, source:"local-context" });
+    if (/^(desde cuando|desde cuando lo haces)$/.test(q))
+      return ctx
+        ? turn("いつからですか", "いつからですか",
+            `¿Desde cuándo? Sobre «${ctx.input}»: いつからですか (itsu kara desu ka). Cuéntame desde cuándo y lo practicamos.`,
+            { keepContext:true, source:"local-context" })
+        : turn("いつからですか", "いつからですか", "¿Desde cuándo qué? Dame el tema y seguimos.",
+            { answered:false, keepContext:true, source:"local-context" });
+    if (/^(de que color|que color|de que color es)$/.test(q))
+      return ctx
+        ? turn("何色ですか", "なんいろですか",
+            `¿De qué color? Siguiendo con «${ctx.input}»: なんいろですか (nan-iro desu ka). ¿Rojo あか, azul あお, blanco しろ o negro くろ?`,
+            { keepContext:true, source:"local-context" })
+        : turn("何色ですか", "なんいろですか", "¿De qué color qué? Dime la cosa y te respondo.",
+            { answered:false, keepContext:true, source:"local-context" });
+    if (/^(cuanto cuesta eso|cuanto vale eso|y eso cuanto cuesta|eso cuanto cuesta)$/.test(q))
+      return turn("それはいくらですか", "それは いくらですか",
+        ctx ? `Eso, lo de «${ctx.input}», se pregunta: それは いくらですか (sore wa ikura desu ka). No tengo el precio en directo; si me dices la tienda o el modelo, lo practicamos.`
+            : "Se pregunta: それは いくらですか. ¿El precio de qué cosa?",
+        { keepContext:true, source:"local-context" });
+    if (/^(te gusta|te gusta eso|y a ti te gusta)$/.test(q) && ctx)
+      return turn("あなたは好きですか", "あなたは すきですか",
+        `¿Si me gusta? Hablando de «${ctx.input}»: a mí me gusta practicarlo contigo. En japonés: あなたは すきですか = ¿te gusta? ¿Y a ti, sí o no?`,
+        { keepContext:true, pending:"yesno:liking", source:"local-context" });
+    if (/^(por que piensas eso|por que lo piensas|por que dices eso)$/.test(q) && ctx)
+      return turn("なぜですか", "なぜですか",
+        `Porque seguimos con «${ctx.input}» y quiero que lo practiques con tus palabras, no con frases hechas. なぜですか = ¿por qué? ¿Tú qué piensas?`,
+        { keepContext:true, source:"local-context" });
+    if (/^(no eso no|eso no|no no eso)$/.test(q))
+      return turn("分かりました", "わかりました",
+        ctx ? `Vale, eso no: dejamos «${ctx.input}». ¿Qué prefieres en su lugar? Dímelo y lo decimos en japonés.`
+            : "Vale, eso no. ¿Qué prefieres?",
+        { pending:"clarified-topic", source:"local-context" });
+    if (/^(esa no la otra|ese no el otro|la otra|el otro)$/.test(q))
+      return turn("別のですね", "べつのですね",
+        ctx ? `La otra, vale: cambiamos lo de «${ctx.input}» por la otra opción. べつの = el/la otro/a. ¿Cuál es la otra?`
+            : "La otra, vale. ¿Cuál es la otra opción?",
+        { keepContext:true, source:"local-context" });
+    const yPlace = q.match(/^y en ([a-zñ ]+)$/);
+    if (yPlace && !/^(espanol|japones|ingles|catalan|frances|aleman|chino|coreano)$/.test(yPlace[1].trim())) {
+      const w = lookupWord(yPlace[1].trim());
+      if (w) return turn(`${w.kana}は？`, `${w.kana}は？`,
+        ctx ? `¿Y en ${w.es}? Siguiendo con «${ctx.input}»: ${w.kana}は どうですか = ¿qué tal ${w.es}? Cuéntame qué harías allí.`
+            : `¿Y en ${w.es}? ${w.kana}は どうですか = ¿qué tal ${w.es}? ¿Has estado?`,
+        { keepContext:true, source:"local-context" });
+    }
+    const yThing = q.match(/^y (?:el|la|los|las|tus|mis|su|tu|mi) ([a-zñ]+)$/);
+    if (yThing) {
+      const rawWord = yThing[1];
+      if (["hijos","ninos","niños"].includes(rawWord))
+        return turn("子供たちは？", "こどもたちは？",
+          ctx ? `¿Y los niños? Venimos de «${ctx.input}». こどもたちは？ = ¿y los niños? Cuéntame de ellos y lo practicamos.`
+              : "¿Y los niños? こどもたちは？ Cuéntame de ellos.",
+          { source:"local-context" });
+      const w = lookupWord(rawWord) || lookupWord(rawWord.replace(/s$/, "")) ||
+        lookupWord(rawWord.replace(/es$/, ""));
+      if (w) return turn(`${w.kana}は？`, `${w.kana}は？`,
+        ctx ? `¿Y ${rawWord}? Venimos de «${ctx.input}». ${w.kana} (${w.cat}) en japonés. ¿Te gusta ${rawWord} o prefieres lo de antes?`
+            : `¿Y ${rawWord}? En japonés, ${w.kana}. ¿Te gusta?`,
+        { source:"local-context" });
+      return turn("どれですか", "どれですか",
+        `¿Y ${rawWord}? No lo tengo en mi fraseario y no te lo invento; descríbemelo con otra palabra.`,
+        { answered:false, keepContext:true, source:"local-context" });
     }
     if (/^y tu$/.test(q) && ctx)
       return turn("私は大丈夫です", "わたしは だいじょうぶです",
@@ -527,6 +616,7 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
     // Free no-key AI is rate-limited: deterministic/search first, AI only
     // for genuine fallback questions, then keep the offline answer.
     if (ai.config?.provider === "free") {
+      const prevContext = state.context;
       const offline = answer(raw);
       if (offline.source !== "fallback") return offline;
       if (live && isSearchableQuestion(heard)) {
@@ -534,7 +624,9 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
         if (found && searchRelevance(heard, found.title || "", found.explanation_es || found.es).ok)
           return mergeExternal(offline, found, found.source);
       }
-      const r = await ai.ask({ tutor, scenario, history: state.history.slice(0, -2), text: heard, state });
+      const r = await ai.ask({ tutor, scenario, history: state.history.slice(0, -2),
+        text: heard, state: { ...state, context: prevContext,
+          lastJa: prevContext?.ja || null } });
       if (!r.ok) return { ...offline, ai_error: r.error, source: "local-fallback" };
       return mergeExternal(offline, r.turn, "free-ai");
     }

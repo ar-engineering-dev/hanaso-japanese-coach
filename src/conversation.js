@@ -468,7 +468,7 @@ export function matchConversation({ raw, q, state, tutor, now }) {
     if (p === "yesno:weather") return t("よかったです", "よかったです", "Me alegro. てんき (tenki) = tiempo/clima.");
     if (p === "yesno:practice") return t("練習しましょう", "れんしゅうしましょう", "Vale: repite la frase del objetivo de la lección, en voz alta.");
     if (p === "yesno:liking") return t("同じですね", "おなじですね", "Coincidimos. 「同じ」(おなじ, onaji) = lo mismo.");
-    return t("はい、そうですか", "はい、そうですか", "Vale, entendido. ¿De qué hablamos ahora? Di «temas» si quieres ideas.");
+    return t("はい、分かりました", "はい、わかりました", "Vale, entendido. ¿De qué hablamos ahora? Di «temas» si quieres ideas.");
   }
   if (/^(no|no gracias|que va)$/.test(q)) {
     const p = state.pending; state.pending = null;
