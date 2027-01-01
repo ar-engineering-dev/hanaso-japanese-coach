@@ -3,21 +3,28 @@
 // curriculum: unknown input is admitted, never answered with a drill prompt.
 // An LLM provider can replace this behind the same turn contract:
 // {ja,kana,es,correction_es,score,xp,answered,next_prompt,hint,done}
-import { findPhrase, scenarioTurn, shadowScore } from "./core.js?v=20270101-live10";
-import { PHRASEBOOK, WORDS, matchConversation } from "./conversation.js?v=20270101-live10";
-import { detectCorrection, engage, estimateLevel, focusWords, levelLabel } from "./adaptive.js?v=20270101-live10";
-import { lookupWord, REVERSE_INDEX, matchKnowledge, compose, japaneseNumber } from "./knowledge.js?v=20270101-live10";
-import { isSearchableQuestion, searchRelevance } from "./live.js?v=20270101-live10";
+import { findPhrase, scenarioTurn, shadowScore } from "./core.js?v=20270101-live11";
+import { PHRASEBOOK, WORDS, matchConversation } from "./conversation.js?v=20270101-live11";
+import { detectCorrection, engage, estimateLevel, focusWords, levelLabel } from "./adaptive.js?v=20270101-live11";
+import { lookupWord, REVERSE_INDEX, matchKnowledge, compose, japaneseNumber } from "./knowledge.js?v=20270101-live11";
+import { isSearchableQuestion, searchRelevance } from "./live.js?v=20270101-live11";
 
 const fold = s => (s || "").toLowerCase().normalize("NFD")
   .replace(/[\u0300-\u036f]/g, "").replace(/[¿?¡!.,;:]/g, " ").replace(/\s+/g, " ").trim();
+
+// Owner regression: AI replies leaked raw markdown (**Corrección:**) into
+// the call UI. Plain text only, whatever the source.
+export const stripMarkdown = s => String(s || "")
+  .replace(/\*\*([^*]+)\*\*/g, "$1").replace(/__([^_]+)__/g, "$1")
+  .replace(/(^|\s)\*([^\s*][^*]*)\*/g, "$1$2")
+  .replace(/^#{1,6}\s+/gm, "").replace(/`([^`]+)`/g, "$1").trim();
 
 export function createCoach({ phrases = [], tutor, scenario, now = () => new Date(), ai = null, live = null, profile = null }) {
   const state = { step: 0, userName: profile?.facts?.userName || null,
     turns: profile?.turns || 0, last: null, pending: null, topic: null, phraseIdx: 0,
     history: (profile?.messages || []).slice(-24).map(m => ({
       role: m.role === "tutor" ? "assistant" : "user", content: m.text })),
-    lastUser: "", levelScore: profile?.levelScore ?? 10,
+    lastUser: "", levelScore: profile?.levelScore ?? 10, xp: profile?.xp || 0,
     errors: structuredClone(profile?.errors || []),
     city: profile?.facts?.city || null, job: profile?.facts?.job || null,
     likes: profile?.facts?.likes || null, context: null, topicInput: null };
@@ -40,6 +47,8 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
       else state.errors.push({ ...correction, count: 1, mastered: 0, dueTurn: state.turns + 2 });
     }
     state.levelScore = estimateLevel(state.lastUser, state.levelScore, extra.score ?? null);
+    ja = stripMarkdown(ja); kana = stripMarkdown(kana); es = stripMarkdown(es);
+    if (extra.correction_es) extra = { ...extra, correction_es: stripMarkdown(extra.correction_es) };
     const r = { ok: true, ja, kana, es: extra.engage===false?es:engage(es, state.turns),
       correction_es: correction?.es || null, score: null, xp: 2,
       answered: true, done: false, hint: null, levelScore: state.levelScore,
@@ -54,6 +63,7 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
       state.context = { input: state.lastUser, es: r.es, ja, kana };
       state.topicInput = state.lastUser;
     }
+    state.xp += Math.max(0, +r.xp || 0);
     state.last = r; state.turns++;
     if (state.lastUser) { state.history.push({ role: "user", content: state.lastUser },
       { role: "assistant", content: r.es }); state.history = state.history.slice(-24); }
@@ -247,6 +257,19 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
     if (/adios|hasta luego|chao|sayonara|さようなら/.test(q))
       return turn("さようなら、またね", "さようなら、またね", "Adiós, hasta pronto. またね (mata ne).",
         { next_prompt: "Pulsa «Terminar» o sigue practicando." });
+    // Points/XP intent: app mechanics are known locally, never AI/search.
+    // Regression: "¿cómo consigo más puntos?" got an invented AI answer
+    // with raw markdown. Explain the real earning rules instead.
+    if (/(puntos|\bxp\b|experiencia)/.test(q) &&
+        /(como|consigo|conseguir|gano|ganar|sumo|sumar|subo|subir|para que|cuantos|cuanto|tengo|funciona|sirven|mas)/.test(q)) {
+      const have = state.xp || 0;
+      return turn("ポイントの増やし方です", "ポイントの ふやしかたです",
+        `Tienes ${have} XP en tu perfil, y esta respuesta suma 2 XP más. Así se ganan: cada turno de conversación suma 2 XP. ` +
+        `Repetir bien una frase de la lección suma según precisión: 15 XP si es casi perfecta, 10 XP si está bien y 4 XP si se acerca. ` +
+        `Acertar un quiz suma 10 XP. La forma rápida: di «quiz» y acierta, o repite en japonés la frase que te enseñe. ` +
+        `En japonés: どうすれば ポイントが もっと もらえますか = ¿cómo puedo conseguir más puntos?`,
+        { source: "local-points", engage: false });
+    }
     if (/(cual es mi nivel|que nivel (tengo|de japones)|mi nivel de japones|evalua(me)? (mi )?(nivel|japones)|como voy (con|en) (el )?japones|nivel jlpt|que jlpt|soy (a0|a1|a2|b1|b2|n5|n4|n3))/.test(q)) {
       const jlpt = state.levelScore >= 70 ? "cerca de N4" : state.levelScore >= 45 ? "N5 sólido / camino a N4"
         : state.levelScore >= 22 ? "N5 inicial" : "antes de N5";
@@ -321,7 +344,7 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
     if (/^(que|como|donde|cuando|por que|quien|cuanto|cual)\b/.test(q)) state.pending = null;
     if (/^(vocabulario|palabras|gramatica|explicame|ensename|dime|cuentame|hablame|quiero aprender|leccion|clase|algo nuevo|conjuga|quiz|examiname|preguntame|dato curioso|cuentame un chiste|ejemplo con)/.test(q)) {
       const k = matchKnowledge({ raw: heard, q, state, tutor });
-      if (k) return turn(k.ja, k.kana, k.es, { answered: k.answered !== false, pending: k.pending, engage:false });
+      if (k) return turn(k.ja, k.kana, k.es, { answered: k.answered !== false, pending: k.pending, engage:false, ...(k.xp ? { xp: k.xp } : {}) });
     }
     const composed = compose(q);
     if (composed) return turn(composed.ja, composed.kana, composed.es);
@@ -333,7 +356,7 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
 
     const know = matchKnowledge({ raw: heard, q, state, tutor });
     if (know) return turn(know.ja, know.kana, know.es,
-      { answered: know.answered !== false, pending: know.pending });
+      { answered: know.answered !== false, pending: know.pending, ...(know.xp ? { xp: know.xp } : {}) });
     const knownPb = PHRASEBOOK.find(x => fold(x.es) === q);
     if (knownPb) return turn(knownPb.ja, knownPb.kana,
       `«${knownPb.es}» en japonés es ${knownPb.kana}.`);

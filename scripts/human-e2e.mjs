@@ -47,7 +47,7 @@ await page.addInitScript(() => { Object.defineProperty(window, "speechSynthesis"
 page.on("pageerror", e => check("no page errors", false, String(e)));
 await page.goto(url);
 check("start screen picker", await page.locator("#startCall").isVisible());
-check("visible cache-bust version", /20270101-live10/.test(await page.locator("#appVersion").textContent()));
+check("visible cache-bust version", /20270101-live11/.test(await page.locator("#appVersion").textContent()));
 check("no topic filter", await page.locator("#scenarios,#topics").count() === 0);
 await page.click("#newProfile");
 await page.fill("#profileName", "Alberto E2E"); await page.click("#renameProfile");
@@ -176,6 +176,12 @@ r = await ask("すしがたべたいです"); r = await ask("きょうはさむ�
 r = await ask("えきはどこですか");
 check("level mini-assessment completes 3/3",
   /3\/3/.test(r.es) && /Nivel estimado/.test(r.es), r.es);
+// Regression (owner screenshot): points question is local app mechanics,
+// explains real XP earning, never invented AI text or raw markdown.
+r = await ask("¿cómo consigo más puntos?");
+check("points question local XP, no markdown",
+  /XP/.test(r.es) && /15 XP/.test(r.es) && /quiz suma 10 XP/.test(r.es) &&
+  !/\*\*|aprendiendo a medir|superpoderes|bad-reply/.test(r.es), r.es);
 r = await ask("すしを好きです");
 check("correction + big focus word", /が/.test(await page.locator("#fix").textContent()) &&
   await page.locator(".focusWord b").first().isVisible(),

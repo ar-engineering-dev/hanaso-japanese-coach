@@ -40,3 +40,16 @@ test("viseme mouth shapes differ visibly per vowel", () => {
   assert.ok(VISEME_SHAPES.i[1] > VISEME_SHAPES.u[1] * 2); // i wide, u narrow
   assert.equal(VISEME_SHAPES.o[2], 1); assert.ok(VISEME_SHAPES.rest[0] < 0.1);
 });
+
+test("points question is local, explains real XP, no markdown", async () => {
+  const c = createCoach({ phrases, tutor: TUTORS[0], scenario: SCENARIOS[4],
+    profile: { xp: 40, turns: 3, levelScore: 10, errors: [], messages: [], facts: {} },
+    ai: { enabled: true, config: { provider: "free" },
+      ask: async () => { throw new Error("AI must not be called"); } } });
+  const r = await c.answerAsync("¿cómo consigo más puntos?");
+  assert.equal(r.source, "local-points");
+  assert.match(r.es, /40 XP/); assert.match(r.es, /cada turno.*2 XP/);
+  assert.match(r.es, /15 XP/); assert.match(r.es, /quiz suma 10 XP/);
+  assert.doesNotMatch(r.es + r.ja + r.kana, /\*\*|aprendiendo a medir|superpoderes/);
+  assert.match(c.answer("¿cuántos XP tengo?").es, /42 XP/);
+});

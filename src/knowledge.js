@@ -318,7 +318,7 @@ export function matchKnowledge({raw,q,state,tutor}){
   if(state.pending==="quiz"&&state.quiz){const w=state.quiz;state.quiz=null;state.pending=null;
     const ok=q.includes(w.kana)||(raw||"").includes(w.kana);
     return T(ok?"正解です":"残念です",ok?"せいかいです":"ざんねんです",
-      ok?`¡Correcto! ${w.es} = ${w.kana}. +10 XP mentales.`:`Casi: «${w.es}» es ${w.kana}. Repítelo y seguimos.`);}
+      ok?`¡Correcto! ${w.es} = ${w.kana}. +10 XP.`:`Casi: «${w.es}» es ${w.kana}. Repítelo y seguimos.`,{xp:ok?10:2});}
   if((m=q.match(/(?:vocabulario|palabras|frases)(?: de| sobre)? ([a-zñ ]+)$/))){
     const cat=CAT_ALIAS[m[1].trim()]||CAT_ALIAS[m[1].trim().split(" ")[0]];
     if(cat){state.lastCat=cat;const list=Object.entries(LEXICON[cat]).slice((idx*5)%20,(idx*5)%20+12);

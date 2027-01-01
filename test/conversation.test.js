@@ -157,3 +157,10 @@ test("free AI retries multiple routes and parses messy replies", async () => {
     '{"es":"desde sobre"}'}}] })).es, "desde sobre");
   assert.equal(parseAiTurn('{"es":"rescatado",}').es, "rescatado");
 });
+
+test("AI markdown is stripped, never shown raw", () => {
+  const r = parseAiTurn('{"ja":"はい","kana":"はい","es":"**Corrección:** bien. **Pregunta:** ¿seguimos?","correction_es":"**ojo**"}');
+  assert.doesNotMatch(r.es + r.correction_es, /\*\*/);
+  assert.match(r.es, /Corrección: bien/);
+  assert.doesNotMatch(parseAiTurn("**Palabra del día:** もらえます").es, /\*\*/);
+});

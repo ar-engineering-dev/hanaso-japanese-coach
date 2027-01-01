@@ -9,7 +9,7 @@
 // Translation order: lesson dictionary -> on-device browser Translator
 // API -> optional local endpoint -> free no-key AI (validated output).
 // Unknowns are admitted, never invented.
-import { findPhrase, shadowScore } from "./core.js?v=20270101-live10";
+import { findPhrase, shadowScore } from "./core.js?v=20270101-live11";
 
 export const SPEECH_LANGS = { es: "es-ES", ja: "ja-JP" };
 export const LOW_CONFIDENCE = 0.45;

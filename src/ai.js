@@ -46,13 +46,17 @@ export function buildMessages({ tutor, scenario, history = [], text, state = {} 
       (errors ? `Errores a reiterar con naturalidad: ${errors}. ` : "") +
       `Responde SOLO JSON: {"ja":"japonés","kana":"kana con espacios","es":"respuesta en español",` +
       `"correction_es":"corrección o null","focus_words":[{"ja":"palabra compleja","kana":"lectura","es":"significado"}]}. ` +
-      `No inventes datos en directo; admítelo en "es".` },
+      `Sin markdown ni asteriscos: texto plano. No inventes datos en directo; admítelo en "es".` },
     ...history.slice(-12),
     { role: "user", content: text },
   ];
 }
 // Tolerant parse: JSON object anywhere in the reply; plain text becomes "es"
 // only if it is short prose (never a drill prompt). Invalid -> null.
+export const stripMarkdown = s => String(s || "")
+  .replace(/\*\*([^*]+)\*\*/g, "$1").replace(/__([^_]+)__/g, "$1")
+  .replace(/(^|\s)\*([^\s*][^*]*)\*/g, "$1$2")
+  .replace(/^#{1,6}\s+/gm, "").replace(/`([^`]+)`/g, "$1").trim();
 export function parseAiTurn(text) {
   if (!text || typeof text !== "string") return null;
   let body = text.replace(/```(?:json)?/gi, "").trim();
@@ -73,7 +77,7 @@ export function parseAiTurn(text) {
         const es = o.es || o.respuesta || o.spanish || o.explanation_es || o.explicacion;
         if (typeof es === "string" && es.trim())
           return { ja: String(o.ja || o.japanese || o.kana || ""), kana: String(o.kana || o.ja || o.japanese || ""),
-            es: es.trim(), correction_es: o.correction_es || o.correccion || null,
+            es: stripMarkdown(es), correction_es: o.correction_es || o.correccion ? stripMarkdown(o.correction_es || o.correccion) : null,
             focusWords: Array.isArray(o.focus_words) ? o.focus_words.slice(0,3).map(w => ({
               ja: String(w.ja || ""), kana: String(w.kana || w.ja || ""), es: String(w.es || "") })) : [] };
       } catch {}
@@ -81,13 +85,13 @@ export function parseAiTurn(text) {
     // Broken JSON: salvage a quoted Spanish field rather than failing.
     const salvaged = raw.match(/"(?:es|respuesta|spanish)"\s*:\s*"((?:[^"\\]|\\.)*)"/);
     if (salvaged) { try { const es = JSON.parse(`"${salvaged[1]}"`);
-      if (es.trim()) return { ja:"", kana:"", es:es.trim(), correction_es:null, focusWords:[] }; } catch {} }
+      if (es.trim()) return { ja:"", kana:"", es:stripMarkdown(es), correction_es:null, focusWords:[] }; } catch {} }
     return null;
   }
   const plain = body.replace(/^(?:assistant|tutor|yuki)\s*:\s*/i, "").trim();
   if (plain.includes("{")) return null;
   return plain.length >= 2 && plain.length <= 1200
-    ? { ja: "", kana: "", es: plain, correction_es: null, focusWords: [] } : null;
+    ? { ja: "", kana: "", es: stripMarkdown(plain), correction_es: null, focusWords: [] } : null;
 }
 export const FREE_AI_ROUTES = Object.freeze([
   { kind: "get", model: "openai" }, { kind: "post", model: "openai" },

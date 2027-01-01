@@ -36,7 +36,7 @@ export const FLUID_BENCHMARK = [
  C("leccion","explícame algo",/Mini-lección/),C("leccion","explícame algo",/Mini-lección/),
  C("correccion","すしを好きです",/すき/),C("memoria","¿cómo me llamo?",/Alberto/),
 ];
-const GENERIC = /Pregunta difícil|難しい質問|なるほど、面白いですね|Cuéntame un detalle más y te ayudo|bad-reply|IA no disponible/;
+const GENERIC = /Pregunta difícil|難しい質問|なるほど、面白いですね|Cuéntame un detalle más y te ayudo|bad-reply|IA no disponible|\*\*/;
 // Adversarial multi-turn sequences: context, ellipsis, correction, topic
 // switch, ambiguity and no-invention. Each sequence runs on a fresh coach.
 const A = (name, turns) => ({ name, turns });
@@ -55,6 +55,8 @@ export const ADVERSARIAL_BENCHMARK = [
    ["sí",/Mini-evaluación 1\/3/],["すしがたべたいです",/Correcto|2\/3/],
    ["きょうはさむいです",/Correcto|3\/3/],["えきはどこですか",/3\/3|Nivel estimado/]]),
  A("level-variants",[["qué nivel tengo",/nivel estimado/],["evalúa mi japonés",/estimación|Mini-evaluación/]]),
+ A("points-question",[["¿cómo consigo más puntos?",/2 XP.*15 XP|15 XP/,/\*\*|inventarme|aprendiendo a medir|superpoderes/],
+   ["¿cuántos XP tengo?",/XP en tu perfil/,/\*\*/],["¿para qué sirven los puntos?",/Así se ganan|suma 2 XP/,/\*\*/]]),
 ];
 export function runAdversarialBenchmark(makeCoach) {
   const rows = [];
@@ -64,7 +66,7 @@ export function runAdversarialBenchmark(makeCoach) {
       const r = coach.answer(input);
       const text = `${r.es} ${r.ja} ${r.kana}`;
       rows.push({ sequence: seq.name, input, ja: r.ja, es: r.es,
-        pass: expect.test(text) && !(forbid && forbid.test(text)) &&
+        pass: expect.test(text) && !/\*\*/.test(text) && !(forbid && forbid.test(text)) &&
           !/Buenos Aires|Milicias creadas/.test(text) });
     }
   }
