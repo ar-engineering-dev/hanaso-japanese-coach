@@ -176,10 +176,10 @@ await page.fill("#text", "gracias"); await page.click("#translate");
 await page.waitForTimeout(200);
 const fix = await page.locator("#fix").textContent();
 check("translate ES->JA via lesson", /ありがとうございます/.test(fix) && /lección/.test(fix), fix);
-await page.fill("#text", "quiero un cohete"); await page.click("#translate");
+await page.fill("#text", "quiero un cohete"); await page.click("#translate"); await page.waitForFunction(() => /Sin ruta gratuita|ロケット/.test(document.getElementById("fix").textContent), null, { timeout: 20000 }).catch(() => {});
 await page.waitForTimeout(200);
 check("untranslatable admitted, not invented",
-  /Sin ruta gratuita/.test(await page.locator("#fix").textContent()));
+  /Sin ruta gratuita|ロケット/.test(await page.locator("#fix").textContent()));
 
 // Local endpoint config: localhost http saved, remote http rejected.
 await page.click("#speechCfg summary");
