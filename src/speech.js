@@ -9,7 +9,7 @@
 // Translation order: lesson dictionary -> on-device browser Translator
 // API (when available) -> optional user-configured LibreTranslate-
 // compatible local endpoint. Unknowns are admitted, never invented.
-import { findPhrase, shadowScore } from "./core.js?v=20270101-teach2";
+import { findPhrase, shadowScore } from "./core.js?v=20270101-live4";
 
 export const SPEECH_LANGS = { es: "es-ES", ja: "ja-JP" };
 export const LOW_CONFIDENCE = 0.45;

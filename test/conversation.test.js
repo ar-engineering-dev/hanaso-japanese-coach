@@ -28,7 +28,7 @@ test("many topics/intents beyond hola/qué tal, coherent follow-ups", () => {
   assert.match(c.answer("estoy cansado").es, /cansado/);
   assert.match(c.answer("tengo hambre").es, /hambre/);
   assert.match(c.answer("hace sol").kana, /はれ/);
-  assert.match(c.answer("¿qué tiempo hace?").es, /no tengo el tiempo/); // honest, no live data
+  assert.match(c.answer("¿qué tiempo hace?").es, /No tengo el tiempo en directo/); // honest, no live data
   assert.match(c.answer("¿cuál es la capital de Japón?").es, /Tokio/);
   assert.match(c.answer("¿qué es el hiragana?").es, /46/);
   assert.match(c.answer("otro tema").es, /Cambiamos a/);
@@ -95,4 +95,19 @@ test("AI failure/timeout falls back to offline coach; drill stays offline", asyn
     { fetchImpl: async () => { called++; throw new Error("no"); } });
   const d = mk(ai); const dr = await d.answerAsync("hola");
   assert.ok(dr.score >= 0.95); assert.equal(called, 0);
+});
+
+test("weather/day and common questions never hit difficult fallback", async () => {
+  const c = mk();
+  for (const q of ["¿qué día va a hacer hoy?","¿qué tiempo hace mañana?","¿va a llover?","¿qué haces?","¿dónde estás?","¿cuánto cuesta?"]) {
+    const r = c.answer(q);
+    assert.doesNotMatch(r.es, /Pregunta difícil|難しい質問/);
+    assert.notEqual(r.source, "fallback", q);
+  }
+  assert.match(mk().answer("¿qué día va a hacer hoy?").es, /てんき|tiempo/);
+  const live = { weather: async () => ({ja:"今日の天気です",kana:"きょうの てんきです",es:"Hoy en Yonago: nieve, 3 °C. Fuente: Open-Meteo.",source:"open-meteo"}),
+    search: async () => ({ja:"調べました",kana:"しらべました",es:"Dato buscado. Fuente: Wikipedia.",source:"wikipedia"}) };
+  const c2 = createCoach({ phrases, tutor: TUTORS[0], scenario: SCENARIOS[0], live });
+  assert.equal((await c2.answerAsync("¿qué día va a hacer hoy?")).source, "open-meteo");
+  assert.equal((await c2.answerAsync("¿qué es un quásar exótico?")).source, "wikipedia");
 });

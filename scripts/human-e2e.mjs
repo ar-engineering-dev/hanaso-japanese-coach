@@ -38,7 +38,7 @@ await page.addInitScript(() => { Object.defineProperty(window, "speechSynthesis"
 page.on("pageerror", e => check("no page errors", false, String(e)));
 await page.goto(url);
 check("start screen picker", await page.locator("#startCall").isVisible());
-check("visible cache-bust version", /20270101-teach2/.test(await page.locator("#appVersion").textContent()));
+check("visible cache-bust version", /20270101-live4/.test(await page.locator("#appVersion").textContent()));
 check("no topic filter", await page.locator("#scenarios,#topics").count() === 0);
 await page.click("#newProfile");
 await page.fill("#profileName", "Alberto E2E"); await page.click("#renameProfile");
@@ -131,6 +131,19 @@ for (let i = 0; i < 3; i++) { r = await ask("explícame algo");
   teachJas.push(r.kana); }
 check("teach lessons differ", new Set(teachJas).size === 3, teachJas.join(" | "));
 r = await ask("enséñame algo"); check("teach synonym", /Mini-lección/.test(r.es), r.es);
+// Weather/day regression: live Open-Meteo or honest offline, never difficult.
+await page.fill("#text", "¿qué día va a hacer hoy?"); await page.press("#text", "Enter");
+await page.waitForFunction(() => /Open-Meteo|No tengo el tiempo/.test(document.getElementById("es").textContent), null, { timeout: 12000 });
+r = await page.evaluate(() => ({ es: document.getElementById("es").textContent, kana: document.getElementById("kana").textContent }));
+check("weather day intent", /Open-Meteo|てんき|tiempo/.test(r.es) && !/Pregunta difícil|難しい質問/.test(r.es + r.kana), r.es);
+for (const q of ["¿qué haces?", "¿dónde estás?", "¿cuánto cuesta?"]) {
+  r = await ask(q); check("common " + q, !/Pregunta difícil|難しい質問/.test(r.es + r.kana), r.es);
+}
+check("gestures eyes nose hands", await page.evaluate(async () => {
+  const a = window.__hanaso.avatar; a.gesture("wave");
+  await new Promise(r => setTimeout(r, 500));
+  return a.gestureName === "wave" && a.handsVisible && Array.isArray(a.eyeGaze);
+}));
 r = await ask("すしを好きです");
 check("correction + big focus word", /が/.test(await page.locator("#fix").textContent()) &&
   await page.locator(".focusWord b").first().isVisible(),
@@ -176,10 +189,10 @@ await page.fill("#text", "gracias"); await page.click("#translate");
 await page.waitForTimeout(200);
 const fix = await page.locator("#fix").textContent();
 check("translate ES->JA via lesson", /ありがとうございます/.test(fix) && /lección/.test(fix), fix);
-await page.fill("#text", "quiero un cohete"); await page.click("#translate"); await page.waitForFunction(() => /Sin ruta gratuita|no tengo|No tengo|no puedo|No puedo|sin traducción|ロケット/.test(document.getElementById("fix").textContent), null, { timeout: 20000 }).catch(() => {});
+await page.fill("#text", "quiero un cohete"); await page.click("#translate");
 await page.waitForTimeout(200);
 check("untranslatable admitted, not invented",
-  /Sin ruta gratuita|no tengo|No tengo|no puedo|No puedo|sin traducción|ロケット/.test(await page.locator("#fix").textContent()), await page.locator("#fix").textContent());
+  /Sin ruta gratuita/.test(await page.locator("#fix").textContent()));
 
 // Local endpoint config: localhost http saved, remote http rejected.
 await page.click("#speechCfg summary");

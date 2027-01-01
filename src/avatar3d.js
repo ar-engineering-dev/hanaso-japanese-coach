@@ -4,9 +4,9 @@
 // Lip-sync drives each model's Oculus viseme morph targets per kana vowel;
 // ARKit morphs handle blink/brow. Different geometry, face, hair and
 // clothing per tutor — not one model recoloured.
-import * as THREE from "../vendor/three.module.min.js?v=20270101-teach2";
-import { GLTFLoader } from "../vendor/GLTFLoader.js?v=20270101-teach2";
-import { MeshoptDecoder } from "../vendor/MeshoptDecoder.js?v=20270101-teach2";
+import * as THREE from "../vendor/three.module.min.js?v=20270101-live4";
+import { GLTFLoader } from "../vendor/GLTFLoader.js?v=20270101-live4";
+import { MeshoptDecoder } from "../vendor/MeshoptDecoder.js?v=20270101-live4";
 
 // Mouth shape per vowel viseme: [openness, width, roundness] (contract/tests)
 export const VISEME_SHAPES = {
@@ -32,7 +32,7 @@ export const AVATAR_MODELS = {
 
 export function createAvatar3D(canvas, tutorId = "yuki") {
   const modelFile = AVATAR_MODELS[tutorId] || AVATAR_MODELS.yuki;
-  const modelUrl = new URL(`../assets/${modelFile}?v=20270101-teach2`, import.meta.url).href;
+  const modelUrl = new URL(`../assets/${modelFile}?v=20270101-live4`, import.meta.url).href;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -48,6 +48,23 @@ export function createAvatar3D(canvas, tutorId = "yuki") {
   const rim = new THREE.DirectionalLight(0xffc4d8, 0.9);
   rim.position.set(0, 2, -2.5); scene.add(rim);
 
+  // Procedural hands: bust GLBs have no arms/bones, so stylized hands
+  // rise into frame for wave/point/open/thumbs gestures while speaking.
+  const skin = new THREE.MeshStandardMaterial({ color: 0xe8b48f, roughness: 0.65 });
+  function makeHand(side) {
+    const g = new THREE.Group();
+    const palm = new THREE.Mesh(new THREE.SphereGeometry(0.075, 20, 16), skin);
+    palm.scale.set(0.82, 1.05, 0.42); g.add(palm);
+    for (let i = 0; i < 4; i++) {
+      const f = new THREE.Mesh(new THREE.CapsuleGeometry(0.016, 0.075, 4, 10), skin);
+      f.position.set(-0.045 + i * 0.03, 0.105, 0); f.rotation.z = (i - 1.5) * 0.09; g.add(f);
+    }
+    const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.06, 4, 10), skin);
+    thumb.position.set(side * 0.075, 0.015, 0.01); thumb.rotation.z = side * -0.85; g.add(thumb);
+    g.userData.side = side; scene.add(g); return g;
+  }
+  const hands = [makeHand(-1), makeHand(1)];
+
   // Morph state: name -> {value, target}; applied to every mesh that has it.
   const morphs = new Map();
   const morph = name => {
@@ -62,9 +79,12 @@ export function createAvatar3D(canvas, tutorId = "yuki") {
   const frameSize = new THREE.Vector3(0.9, 1.05, 0.6);
   const api = {
     mode: "threejs-3d", tutorId, modelFile, mouthOpen: 0, speaking: false, ready: null, error: null,
+    gestureName: "rest", eyeGaze: [0, 0], noseScrunch: 0, handsVisible: false,
+    gesture(name = "wave") { api.gestureName = name; gestureUntil = performance.now() + 2600; return name; },
     speak(track, msPerKana = 150) {
       api.stop();
       api.speaking = true;
+      api.gesture(["wave", "open", "point", "thumbs"][gestureCycle++ % 4]);
       track.forEach((t, i) => timers.push(setTimeout(() => setViseme(t.viseme), i * msPerKana)));
       const total = Math.max(track.length * msPerKana, 300);
       speakingUntil = performance.now() + total;
@@ -86,7 +106,7 @@ export function createAvatar3D(canvas, tutorId = "yuki") {
     },
   };
   const timers = [];
-  let speakingUntil = 0, shape = [...VISEME_SHAPES.rest], targetShape = [...VISEME_SHAPES.rest];
+  let speakingUntil = 0, gestureUntil = 0, gestureCycle = 0, shape = [...VISEME_SHAPES.rest], targetShape = [...VISEME_SHAPES.rest];
   function setViseme(v) {
     targetShape = [...(VISEME_SHAPES[v] || VISEME_SHAPES.rest)];
     const weights = VISEME_MORPHS[v] || {};
@@ -151,14 +171,36 @@ export function createAvatar3D(canvas, tutorId = "yuki") {
       m.value += (m.target - m.value) * (m.target > m.value ? 0.38 : 0.3);
       for (const [influences, idx] of m.slots) influences[idx] = m.value;
     }
+    // Eyes: gaze wander + occasional wink; nose scrunch on emphasis.
+    api.eyeGaze = [Math.sin(t * 0.7) * 0.5, Math.sin(t * 0.43) * 0.3];
+    const wink = (now % 7000) < 180 ? 0.85 : 0;
+    if (wink) morph("eyeBlinkRight").target = wink;
+    api.noseScrunch = talk ? Math.max(0, Math.sin(t * 2.3)) * 0.55 : 0;
+    morph("browInnerUp").target = Math.max(morph("browInnerUp").target, api.noseScrunch * 0.7);
+    // Hands rise only during a gesture; rest below frame.
+    const gesturing = now < gestureUntil;
+    api.handsVisible = gesturing;
+    hands.forEach((hand, hi) => {
+      const side = hand.userData.side;
+      const active = gesturing && (api.gestureName === "open" || side === 1);
+      const baseX = frameCenter.x + side * frameSize.x * 0.42;
+      const baseY = frameCenter.y - frameSize.y * (active ? 0.18 : 0.62);
+      hand.position.set(baseX, baseY + (active ? Math.sin(t * (api.gestureName === "wave" ? 9 : 4)) * 0.035 : 0),
+        frameCenter.z + frameSize.z * 0.75);
+      hand.rotation.z = side * (api.gestureName === "point" && side === 1 ? -1.15
+        : api.gestureName === "thumbs" && side === 1 ? -0.25
+        : Math.sin(t * 9) * (api.gestureName === "wave" && side === 1 ? 0.45 : 0.08));
+      hand.scale.setScalar(active ? 1 : 0.001);
+    });
     // No head bone in these busts: gentle whole-model sway/nod instead.
     // Kept tiny — generated models are rougher from the side.
     if (model) {
       model.rotation.set(
         talk ? Math.sin(t * 5.2) * 0.012 : Math.sin(t * 0.8) * 0.008,
-        Math.sin(t * 0.55) * 0.035,
+        Math.sin(t * 0.55) * 0.035 + api.eyeGaze[0] * 0.045,
         Math.sin(t * 0.4) * 0.01 + (talk ? Math.sin(t * 7) * 0.005 : 0));
       model.position.y = Math.sin(t * 1.6) * 0.004; // breathing
+      model.scale.y = 1 - api.noseScrunch * 0.012; // nose/face scrunch cue
     }
     renderer.render(scene, camera);
   }

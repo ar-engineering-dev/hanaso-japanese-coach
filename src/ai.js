@@ -5,6 +5,7 @@
 // the user configured. Every failure falls back to the offline coach.
 export const AI_PRESETS = {
   off: { label: "Sin IA (offline)", baseUrl: "", model: "" },
+  free: { label: "IA gratuita sin clave (con fallback)", baseUrl: "https://text.pollinations.ai", model: "openai" },
   ollama: { label: "Ollama local (gratis)", baseUrl: "http://localhost:11434/v1", model: "qwen2.5:7b" },
   custom: { label: "OpenAI-compatible (URL propia)", baseUrl: "", model: "" },
 };
@@ -20,7 +21,7 @@ export function normalizeAiConfig(cfg = {}) {
 }
 export const aiEnabled = cfg => {
   const c = normalizeAiConfig(cfg);
-  return c.provider !== "off" && !!c.baseUrl && !!c.model;
+  return c.provider === "free" || (c.provider !== "off" && !!c.baseUrl && !!c.model);
 };
 export function loadAiConfig(storage) {
   try { return normalizeAiConfig(JSON.parse(storage?.getItem("hanasoAi") || "{}")); }
@@ -77,6 +78,21 @@ export function createAiClient(cfg, { fetchImpl = globalThis.fetch, timeoutMs = 
     config: c, enabled: aiEnabled(c),
     async ask({ tutor, scenario, history, text, state }) {
       if (!aiEnabled(c)) return { ok: false, error: "disabled" };
+      if (c.provider === "free") {
+        const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+        try {
+          const prompt = buildMessages({ tutor, scenario, history, text, state })
+            .map(m => `${m.role}: ${m.content}`).join("\n");
+          const res = await fetchImpl(`${c.baseUrl}/${encodeURIComponent(prompt)}?model=${c.model}`,
+            { signal: ctrl.signal });
+          if (!res.ok) return { ok: false, error: `http-${res.status}` };
+          const body = await res.text();
+          if (/free limit reached|api key/i.test(body)) return { ok: false, error: "free-limit" };
+          const turn = parseAiTurn(body);
+          return turn ? { ok: true, turn } : { ok: false, error: "bad-reply" };
+        } catch (e) { return { ok: false, error: e?.name === "AbortError" ? "timeout" : "network" }; }
+        finally { clearTimeout(timer); }
+      }
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), timeoutMs);
       try {

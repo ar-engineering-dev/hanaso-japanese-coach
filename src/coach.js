@@ -3,15 +3,15 @@
 // curriculum: unknown input is admitted, never answered with a drill prompt.
 // An LLM provider can replace this behind the same turn contract:
 // {ja,kana,es,correction_es,score,xp,answered,next_prompt,hint,done}
-import { findPhrase, scenarioTurn, shadowScore } from "./core.js?v=20270101-teach2";
-import { PHRASEBOOK, WORDS, matchConversation } from "./conversation.js?v=20270101-teach2";
-import { detectCorrection, engage, estimateLevel, focusWords, levelLabel } from "./adaptive.js?v=20270101-teach2";
-import { lookupWord, REVERSE_INDEX, matchKnowledge, compose, japaneseNumber } from "./knowledge.js?v=20270101-teach2";
+import { findPhrase, scenarioTurn, shadowScore } from "./core.js?v=20270101-live4";
+import { PHRASEBOOK, WORDS, matchConversation } from "./conversation.js?v=20270101-live4";
+import { detectCorrection, engage, estimateLevel, focusWords, levelLabel } from "./adaptive.js?v=20270101-live4";
+import { lookupWord, REVERSE_INDEX, matchKnowledge, compose, japaneseNumber } from "./knowledge.js?v=20270101-live4";
 
 const fold = s => (s || "").toLowerCase().normalize("NFD")
   .replace(/[\u0300-\u036f]/g, "").replace(/[¿?¡!.,;:]/g, " ").replace(/\s+/g, " ").trim();
 
-export function createCoach({ phrases = [], tutor, scenario, now = () => new Date(), ai = null, profile = null }) {
+export function createCoach({ phrases = [], tutor, scenario, now = () => new Date(), ai = null, live = null, profile = null }) {
   const state = { step: 0, userName: profile?.facts?.userName || null,
     turns: profile?.turns || 0, last: null, pending: null, topic: null, phraseIdx: 0,
     history: (profile?.messages || []).slice(-24).map(m => ({
@@ -85,6 +85,49 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
         ? turn(`${state.userName}さんです`, `${state.userName}さん です`, `Te llamas ${state.userName}.`)
         : turn("まだ聞いていません", "まだ きいていません",
             "Aún no me lo has dicho. Di: «Me llamo …».");
+
+    // Common everyday questions must never reach the generic fallback.
+    // Weather/day phrasing in Spanish: "qué día va a hacer" asks about
+    // weather, not the calendar date (owner regression, 2027-01-01).
+    if (/(que dia (va a hacer|hace|hara)|que tiempo (hace|hara|va a hacer)|como esta el (tiempo|clima|dia)|tiempo (de )?(hoy|manana)|clima (de )?(hoy|manana)|va a (llover|nevar)|llovera|nevara|temperatura|paraguas|pronostico|prevision)/.test(q)) {
+      const when = /manana/.test(q) ? "mañana" : "hoy";
+      return turn("今日の天気はどうですか", "きょうの てんきは どうですか",
+        `No tengo el tiempo en directo, así que no te invento el de ${when}. En japonés se pregunta: きょうの てんきは どうですか (kyō no tenki wa dō desu ka) = ¿qué tiempo hace hoy? Respuestas: はれです sol, あめです lluvia, ゆきです nieve, さむいです frío, あついです calor. ¿Qué ves por la ventana?`,
+        { pending: "weather" });
+    }
+    if (/que dia es (hoy)?|que fecha es|a que estamos|dia de la semana/.test(q)) {
+      const d = now();
+      const es = d.toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+      return turn("今日は何曜日ですか", "きょうは なんようびですか", `Hoy es ${es}. En japonés: きょうは なんようびですか = ¿qué día de la semana es hoy?`);
+    }
+    if (/que hora es|que horas son|la hora/.test(q)) {
+      const d = now(), hh = d.getHours(), mm = String(d.getMinutes()).padStart(2, "0");
+      return turn(`今は${hh}時${mm}分です`, `いまは ${hh}じ ${mm}ふん です`, `Son las ${hh}:${mm} en tu dispositivo. いま なんじですか = ¿qué hora es?`);
+    }
+    if (/que haces|que estas haciendo|en que andas/.test(q))
+      return turn("日本語を教えています", "にほんごを おしえています", "Estoy hablando contigo y enseñándote japonés. なにを していますか = ¿qué estás haciendo?");
+    if (/donde estas|donde te encuentras/.test(q))
+      return turn("ここにいます", "ここに います", "Estoy aquí, en esta llamada contigo. どこに いますか = ¿dónde estás?");
+    if (/tienes hambre|quieres comer/.test(q))
+      return turn("少しお腹が空きました", "すこし おなかが すきました", "Un poco sí. おなかが すきました = tengo hambre. ¿Tú qué quieres comer?");
+    if (/estas cansada|estas cansado|tienes sueno/.test(q))
+      return turn("大丈夫です。元気です", "だいじょうぶです。げんきです", "Estoy bien, gracias. つかれました = estoy cansado/a. ¿Tú estás cansado?");
+    if (/cuantos anos tienes|que edad tienes/.test(q))
+      return turn("秘密です", "ひみつです", "Eso es secreto. なんさいですか = ¿cuántos años tienes? ¿Y tú?");
+    if (/te gusta (el|la|los|las)? ?(futbol|cafe|te|sushi|ramen|musica|viajar)/.test(q))
+      return turn("はい、好きです", "はい、すきです", "Sí, me gusta. すきですか = ¿te gusta? Cuéntame qué te gusta a ti.");
+    if (/puedes ayudarme|necesito ayuda|ayudame/.test(q))
+      return turn("もちろん、手伝います", "もちろん、てつだいます", "Claro, te ayudo. てつだってください = ayúdame, por favor. ¿Con qué frase empezamos?");
+    const place = q.match(/donde esta (?:el|la|un|una)? ?(bano|estacion|hotel|aeropuerto|supermercado|farmacia)/)?.[1];
+    if (place) {
+      const ja = { bano:"トイレ", estacion:"えき", hotel:"ホテル", aeropuerto:"くうこう", supermercado:"スーパー", farmacia:"やっきょく" }[place];
+      return turn(`すみません、${ja}はどこですか`, `すみません、${ja}は どこですか`,
+        `Para preguntarlo en Japón: すみません、${ja}は どこですか = perdona, ¿dónde está ${place}?`);
+    }
+    if (/cuanto cuesta|cuanto vale|que precio/.test(q))
+      return turn("いくらですか", "いくらですか", "Se pregunta: いくらですか (ikura desu ka) = ¿cuánto cuesta? Si me dices qué es, practicamos la frase completa.");
+    if (/que quieres hacer|que hacemos hoy|planes para hoy/.test(q))
+      return turn("一緒に練習しましょう", "いっしょに れんしゅうしましょう", "Hoy practicamos conversación libre: tiempo, comida, planes o lo que quieras. きょう なにを しますか = ¿qué hacemos hoy?");
 
     // Identity / small talk — the regression cases from user feedback.
     if (/quien eres|como te llamas|tu nombre|presentate/.test(q))
@@ -198,7 +241,7 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
     const FALLBACKS = factual ? [
       ["いい質問ですね","いい しつもんですね",`Buena pregunta. Sin IA conectada no quiero inventarme el dato exacto de «${heard}». ¿Qué sabes tú? Lo comentamos y lo decimos en japonés.`],
       ["調べたいですね","しらべたいですね",`Eso merece mirarlo bien; no quiero inventarme la respuesta de «${heard}». Mientras tanto: ¿cómo lo dirías tú en japonés, aunque sea una palabra?`],
-      ["難しい質問です","むずかしい しつもんです",`Pregunta difícil sin conexión; no quiero inventarme el dato. Dame una pista de «${heard}» y lo construimos juntos, palabra a palabra.`],
+      ["もう少し教えてください","もうすこし おしえてください",`Cuéntame un poco más de «${heard}» y lo construimos juntos, palabra a palabra. No quiero inventarme el dato.`],
       ["一緒に考えましょう","いっしょに かんがえましょう",`No quiero inventarme el dato. Pensémoslo juntos: de «${heard}», ¿qué parte te importa más? Te enseño a preguntarlo en japonés.`],
     ] : [
       ["そうなんだ","そうなんだ",`Ah, ya: «${heard}». Cuéntame un detalle más y te ayudo a decirlo en japonés, ¿vale?`],
@@ -213,13 +256,44 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
       state.fallbackIdx = (state.fallbackIdx + 1) % FALLBACKS.length;
     const [fja, fkana, fes] = FALLBACKS[state.fallbackIdx];
     state.lastFallbackJa = fja;
-    return turn(fja, fkana, fes, { answered: !factual, engage: false });
+    return turn(fja, fkana, fes, { answered: !factual, engage: false, source: "fallback" });
   }
   // Hybrid: configured AI answers free conversation; drill scoring and
   // controls stay deterministic; any AI failure falls back to offline.
   async function answerAsync(raw) {
     const q = fold(raw), heard = (raw || "").trim();
-    if (!ai?.enabled || !q) return answer(raw);
+    if (!q) return answer(raw);
+    // Live weather first (free Open-Meteo); offline teaching on failure.
+    if (live && /(que dia (va a hacer|hace|hara)|que tiempo|como esta el (tiempo|clima|dia)|va a (llover|nevar)|llovera|nevara|temperatura|pronostico|prevision)/.test(q)) {
+      const w = await live.weather(heard, { tomorrow: /manana/.test(q) }).catch(() => null);
+      if (w) { state.lastUser = heard; return turn(w.ja, w.kana, w.es, { source: w.source, pending: "weather" }); }
+      return answer(raw);
+    }
+    if (!ai?.enabled) {
+      const offline = answer(raw);
+      if (live && offline.source === "fallback" && /^(que|quien|donde|cuando|cual|cuanto)\b/.test(q)) {
+        const found = await live.search(heard).catch(() => null);
+        if (found) return { ...offline, ja: found.ja, kana: found.kana, es: found.es,
+          answered: true, source: found.source };
+      }
+      return offline;
+    }
+    // Free no-key AI is rate-limited: deterministic/search first, AI only
+    // for genuine fallback questions, then keep the offline answer.
+    if (ai.config?.provider === "free") {
+      const offline = answer(raw);
+      if (offline.source !== "fallback") return offline;
+      if (live && /^(que|quien|donde|cuando|cual|cuanto)\b/.test(q)) {
+        const found = await live.search(heard).catch(() => null);
+        if (found) return { ...offline, ja: found.ja, kana: found.kana, es: found.es,
+          answered: true, source: found.source };
+      }
+      const r = await ai.ask({ tutor, scenario, history: state.history, text: heard, state });
+      if (!r.ok) return { ...offline, ai_error: r.error, source: "offline-fallback" };
+      return { ...offline, ja: r.turn.ja || r.turn.kana || offline.ja,
+        kana: r.turn.kana || r.turn.ja || offline.kana, es: r.turn.es,
+        correction_es: r.turn.correction_es, answered: true, source: "free-ai" };
+    }
     const targetEs = steps[state.step];
     const target = targetEs && findPhrase(phrases, targetEs);
     const isDrill = target && (findPhrase([target], heard) || shadowScore(target.kana, heard) >= 0.4);

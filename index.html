@@ -48,7 +48,7 @@ details{font-size:14px;opacity:.95}details summary{cursor:pointer;text-align:cen
 </style>
 
 <main id="start">
-  <h1>HANASŌ 話そう</h1><p class="sub" id="appVersion">Versión 20270101-teach2</p>
+  <h1>HANASŌ 話そう</h1><p class="sub" id="appVersion">Versión 20270101-live4</p>
   <p class="sub">Conversación libre, de lo que sea. Se adapta a tu nivel, te corrige, recuerda errores y guarda tu progreso.</p>
   <h2>1. Tutor</h2><div class="cards" id="tutors"></div>
   <h2>2. Perfil personal</h2>
@@ -69,6 +69,7 @@ details{font-size:14px;opacity:.95}details summary{cursor:pointer;text-align:cen
   <details id="aiCfg"><summary>⚙️ Backend IA: offline, Ollama local u OpenAI-compatible</summary>
     <div class="cfg">
       <label>Backend <select id="aiProvider">
+        <option value="free">IA gratuita sin clave + búsqueda/tiempo en directo (fallback offline)</option>
         <option value="off">Sin IA — tutor offline (temas e intenciones)</option>
         <option value="ollama">Ollama local (gratis, en tu equipo)</option>
         <option value="custom">OpenAI-compatible (URL propia)</option></select></label>
@@ -84,7 +85,7 @@ details{font-size:14px;opacity:.95}details summary{cursor:pointer;text-align:cen
 </main>
 
 <main id="call">
-  <div class="top"><b>HANASŌ 話そう <small id="appVersionCall">20270101-teach2</small></b><span class="badge" id="progress">0 XP</span></div>
+  <div class="top"><b>HANASŌ 話そう <small id="appVersionCall">20270101-live4</small></b><span class="badge" id="progress">0 XP</span></div>
   <section id="stage"><canvas id="avatar3d" aria-label="Tutor 3D"></canvas>
     <div id="who"><b id="tutorName">Yuki</b> <span id="status">en llamada · 00:00</span></div></section>
   <section id="captions">
@@ -125,17 +126,18 @@ details{font-size:14px;opacity:.95}details summary{cursor:pointer;text-align:cen
 </main>
 
 <script type="module">
-import { TUTORS, SCENARIOS } from "./src/core.js?v=20270101-teach2";
-import { loadProfiles, saveProfiles, activeProfile, newProfile, recordTurn, exportProfiles, importProfiles } from "./src/profile.js?v=20270101-teach2";
-import { createCoach } from "./src/coach.js?v=20270101-teach2";
-import { AI_PRESETS, createAiClient, loadAiConfig, saveAiConfig } from "./src/ai.js?v=20270101-teach2";
-import { createAvatar3D } from "./src/avatar3d.js?v=20270101-teach2";
-import { visemeTrack } from "./src/avatar.js?v=20270101-teach2";
+import { TUTORS, SCENARIOS } from "./src/core.js?v=20270101-live4";
+import { loadProfiles, saveProfiles, activeProfile, newProfile, recordTurn, exportProfiles, importProfiles } from "./src/profile.js?v=20270101-live4";
+import { createCoach } from "./src/coach.js?v=20270101-live4";
+import { AI_PRESETS, createAiClient, loadAiConfig, saveAiConfig } from "./src/ai.js?v=20270101-live4";
+import { createLiveClient } from "./src/live.js?v=20270101-live4";
+import { createAvatar3D } from "./src/avatar3d.js?v=20270101-live4";
+import { visemeTrack } from "./src/avatar.js?v=20270101-live4";
 import { webSpeechInput, transcribeAudio, recordAudio, translateText,
-  loadSpeechConfig, saveSpeechConfig } from "./src/seams.js?v=20270101-teach2";
+  loadSpeechConfig, saveSpeechConfig } from "./src/seams.js?v=20270101-live4";
 
 const $ = id => document.getElementById(id);
-const phrases = await (await fetch("./data/sample.json?v=20270101-teach2")).json();
+const phrases = await (await fetch("./data/sample.json?v=20270101-live4")).json();
 let profileDoc = loadProfiles(localStorage);
 let profile = activeProfile(profileDoc);
 let tutor = TUTORS.find(t => t.id === profile.tutorId) || TUTORS[0];
@@ -248,6 +250,11 @@ function speak(kana) {
     speechSynthesis.speak(u); } catch {}
 }
 let aiCfg = loadAiConfig(localStorage);
+if (!localStorage.getItem("hanasoAi")) aiCfg = saveAiConfig(localStorage, { provider: "free" });
+const live = createLiveClient({ geolocate: () => new Promise((resolve, reject) => {
+  if (!navigator.geolocation) return reject(new Error("no-geo"));
+  navigator.geolocation.getCurrentPosition(p => resolve(p.coords), reject, { timeout: 900, maximumAge: 600000 });
+}) });
 function renderAiCfg() { $("aiProvider").value = aiCfg.provider;
   $("aiBase").value = aiCfg.baseUrl; $("aiModel").value = aiCfg.model; $("aiKey").value = aiCfg.apiKey;
   $("aiMsg").textContent = aiCfg.provider === "off"
@@ -270,7 +277,7 @@ async function ask(text) {
 }
 
 $("startCall").onclick = () => {
-  coach = createCoach({ phrases, tutor, scenario, ai: createAiClient(aiCfg), profile }); renderTranscript();
+  coach = createCoach({ phrases, tutor, scenario, ai: createAiClient(aiCfg), live, profile }); renderTranscript();
   $("start").style.display = "none"; $("call").style.display = "flex";
   $("tutorName").textContent = tutor.name;
   avatar?.dispose(); avatar = createAvatar3D($("avatar3d"), tutor.id);
@@ -353,7 +360,7 @@ $("translate").onclick = async () => {
   const text = $("text").value.trim() || lastHeard;
   if (!text) { $("fix").textContent = "Escribe o di algo primero y luego pulsa Traducir."; return; }
   $("fix").textContent = "🌐 Traduciendo…";
-  const r = await Promise.race([translateText(text, { phrases, config: speechCfg }), new Promise(res => setTimeout(() => res({ ok: false }), 8000))]);
+  const r = await translateText(text, { phrases, config: speechCfg });
   const src = { lesson: "lección", "browser-translator": "traductor del navegador (en el dispositivo)",
     "local-endpoint": "tu servidor local" }[r.source];
   if (r.ok) {
