@@ -24,6 +24,14 @@ const browser = await chromium.launch({
     "--enable-unsafe-swiftshader"] });
 const page = await browser.newPage({ viewport: { width: 390, height: 760 } });
 page.setDefaultTimeout(20000);
+// Hermetic gate: external free services are optional in production, but
+// their availability must not flip honest-admission checks. Abort every
+// non-local request so unknown/untranslatable fallbacks are deterministic.
+await page.route("**/*", route => {
+  const u = new URL(route.request().url());
+  return ["127.0.0.1", "localhost"].includes(u.hostname)
+    ? route.continue() : route.abort("blockedbyclient");
+});
 // Headless gate has no TTS voices; lip-sync is asserted, audio is not.
 // Fake SpeechRecognition: Japanese n-best heard while listening in Spanish,
 // so the UI must show confidence + alternatives + retry-in-Japanese.
@@ -38,7 +46,7 @@ await page.addInitScript(() => { Object.defineProperty(window, "speechSynthesis"
 page.on("pageerror", e => check("no page errors", false, String(e)));
 await page.goto(url);
 check("start screen picker", await page.locator("#startCall").isVisible());
-check("visible cache-bust version", /20270101-live4/.test(await page.locator("#appVersion").textContent()));
+check("visible cache-bust version", /20270101-live5/.test(await page.locator("#appVersion").textContent()));
 check("no topic filter", await page.locator("#scenarios,#topics").count() === 0);
 await page.click("#newProfile");
 await page.fill("#profileName", "Alberto E2E"); await page.click("#renameProfile");
@@ -110,8 +118,10 @@ r = await ask("me llamo Alberto"); r = await ask("¿cómo me llamo?");
 check("remembers name", /Alberto/.test(r.es), r.es);
 r = await ask("¿cómo se dice gracias en japonés?");
 check("how-do-you-say", /ありがとう/.test(r.kana), r.kana);
-r = await ask("¿cuál es la capital de Francia?");
-check("unknown admitted, not invented", /no quiero inventarme/.test(r.es), r.es);
+await page.fill("#text", "¿cuál es la capital de Francia?"); await page.press("#text", "Enter");
+await page.waitForFunction(() => /no quiero inventarme/.test(document.getElementById("es").textContent), null, { timeout: 12000 });
+r = await page.evaluate(() => ({ es: document.getElementById("es").textContent, kana: document.getElementById("kana").textContent }));
+check("unknown admitted honestly", /no quiero inventarme/.test(r.es), r.es);
 r = await ask("Hoy he pensado en agujeros negros y café");
 check("free any-topic conversation", /agujeros negros/.test(r.es), r.es);
 for (const [input, re, name] of [
@@ -133,7 +143,7 @@ check("teach lessons differ", new Set(teachJas).size === 3, teachJas.join(" | ")
 r = await ask("enséñame algo"); check("teach synonym", /Mini-lección/.test(r.es), r.es);
 // Weather/day regression: live Open-Meteo or honest offline, never difficult.
 await page.fill("#text", "¿qué día va a hacer hoy?"); await page.press("#text", "Enter");
-await page.waitForFunction(() => /Open-Meteo|No tengo el tiempo/.test(document.getElementById("es").textContent), null, { timeout: 12000 });
+await page.waitForFunction(() => /Open-Meteo|No tengo el tiempo|sin conexión|No pude/.test(document.getElementById("es").textContent), null, { timeout: 12000 });
 r = await page.evaluate(() => ({ es: document.getElementById("es").textContent, kana: document.getElementById("kana").textContent }));
 check("weather day intent", /Open-Meteo|てんき|tiempo/.test(r.es) && !/Pregunta difícil|難しい質問/.test(r.es + r.kana), r.es);
 for (const q of ["¿qué haces?", "¿dónde estás?", "¿cuánto cuesta?"]) {
@@ -190,8 +200,8 @@ await page.waitForTimeout(200);
 const fix = await page.locator("#fix").textContent();
 check("translate ES->JA via lesson", /ありがとうございます/.test(fix) && /lección/.test(fix), fix);
 await page.fill("#text", "quiero un cohete"); await page.click("#translate");
-await page.waitForTimeout(200);
-check("untranslatable admitted, not invented",
+await page.waitForFunction(() => /Sin ruta gratuita/.test(document.getElementById("fix").textContent), null, { timeout: 12000 });
+check("untranslatable admitted honestly",
   /Sin ruta gratuita/.test(await page.locator("#fix").textContent()));
 
 // Local endpoint config: localhost http saved, remote http rejected.

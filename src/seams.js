@@ -6,7 +6,7 @@
 // CoachModel   -> Qwen3 via llama.cpp, curriculum-constrained JSON
 // Avatar       -> TalkingHead (MIT) WebView + CC0 avatar + kana visemes
 export { webSpeechInput, transcribeAudio, recordAudio, translateText,
-  loadSpeechConfig, saveSpeechConfig } from "./speech.js?v=20270101-live4";
+  loadSpeechConfig, saveSpeechConfig } from "./speech.js?v=20270101-live5";
 export function webSpeechOutput() {
   return { speak: (text, lang = "ja-JP") => {
     const u = new SpeechSynthesisUtterance(text); u.lang = lang;
