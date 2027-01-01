@@ -353,7 +353,7 @@ $("translate").onclick = async () => {
   const text = $("text").value.trim() || lastHeard;
   if (!text) { $("fix").textContent = "Escribe o di algo primero y luego pulsa Traducir."; return; }
   $("fix").textContent = "🌐 Traduciendo…";
-  const r = await translateText(text, { phrases, config: speechCfg });
+  const r = await Promise.race([translateText(text, { phrases, config: speechCfg }), new Promise(res => setTimeout(() => res({ ok: false }), 8000))]);
   const src = { lesson: "lección", "browser-translator": "traductor del navegador (en el dispositivo)",
     "local-endpoint": "tu servidor local" }[r.source];
   if (r.ok) {
