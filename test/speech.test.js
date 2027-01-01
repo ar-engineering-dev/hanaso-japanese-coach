@@ -170,6 +170,11 @@ test("translation: lesson first both ways, vocab, no invention", async () => {
   assert.equal(r.ok, false); assert.equal(r.text, "");
   assert.deepEqual(r.attempts.map(a => a.source),
     ["lesson", "browser-translator", "local-endpoint"]);
+  // A hanging route must time out so the honest failure is admitted.
+  const hanging = { availability: () => new Promise(() => {}), create: async () => ({}) };
+  const r2 = await translateText("quiero un cohete", { phrases, TranslatorImpl: hanging, timeoutMs: 50 });
+  assert.equal(r2.ok, false);
+  assert.match(r2.attempts[1].error, /timed out/);
 });
 
 test("translation fallback: browser Translator, then local endpoint, auto direction", async () => {

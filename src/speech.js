@@ -9,7 +9,7 @@
 // Translation order: lesson dictionary -> on-device browser Translator
 // API (when available) -> optional user-configured LibreTranslate-
 // compatible local endpoint. Unknowns are admitted, never invented.
-import { findPhrase, shadowScore } from "./core.js?v=20270101-live5";
+import { findPhrase, shadowScore } from "./core.js?v=20270101-live6";
 
 export const SPEECH_LANGS = { es: "es-ES", ja: "ja-JP" };
 export const LOW_CONFIDENCE = 0.45;
@@ -344,6 +344,15 @@ async function endpointTranslate(text, from, to, cfg, deps) {
 
 // Never invents a translation: if every free route fails, ok:false with
 // the per-route attempts so the UI can say exactly what is missing.
+// A route that never settles (e.g. a hanging on-device Translator) must
+// not block the honest-failure message forever: cap each route.
+function withTimeout(promise, ms, source) {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`${source} timed out after ${ms}ms`)), ms); }),
+  ]).finally(() => clearTimeout(timer));
+}
 export async function translateText(text, options = {}) {
   const t = String(text || "").trim();
   const from = normalizeLang(options.from, "auto") === "auto"
@@ -360,7 +369,7 @@ export async function translateText(text, options = {}) {
     ["local-endpoint", () => endpointTranslate(t, from, to, cfg, options)],
   ]) {
     try {
-      const out = await fn();
+      const out = await withTimeout(fn(), options.timeoutMs ?? 4000, source);
       if (out) { attempts.push({ source, ok: true }); return { ok: true, text: out, from, to, source, attempts }; }
       attempts.push({ source, ok: false, error: "empty result" });
     } catch (err) { attempts.push({ source, ok: false, error: err.message }); }

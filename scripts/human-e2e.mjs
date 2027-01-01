@@ -46,7 +46,7 @@ await page.addInitScript(() => { Object.defineProperty(window, "speechSynthesis"
 page.on("pageerror", e => check("no page errors", false, String(e)));
 await page.goto(url);
 check("start screen picker", await page.locator("#startCall").isVisible());
-check("visible cache-bust version", /20270101-live5/.test(await page.locator("#appVersion").textContent()));
+check("visible cache-bust version", /20270101-live6/.test(await page.locator("#appVersion").textContent()));
 check("no topic filter", await page.locator("#scenarios,#topics").count() === 0);
 await page.click("#newProfile");
 await page.fill("#profileName", "Alberto E2E"); await page.click("#renameProfile");
@@ -200,7 +200,7 @@ await page.waitForTimeout(200);
 const fix = await page.locator("#fix").textContent();
 check("translate ES->JA via lesson", /ありがとうございます/.test(fix) && /lección/.test(fix), fix);
 await page.fill("#text", "quiero un cohete"); await page.click("#translate");
-await page.waitForFunction(() => /Sin ruta gratuita/.test(document.getElementById("fix").textContent), null, { timeout: 12000 });
+await page.waitForFunction(() => /Sin ruta gratuita/.test(document.getElementById("fix").textContent), null, { timeout: 20000 });
 check("untranslatable admitted honestly",
   /Sin ruta gratuita/.test(await page.locator("#fix").textContent()));
 
