@@ -1,7 +1,31 @@
-// Free no-key live data: Open-Meteo weather + Wikipedia search.
+// Free no-key live data: Open-Meteo weather + relevance-gated Wikipedia.
+// A search hit is evidence only when it demonstrably matches the question;
+// otherwise it is discarded instead of presented as an answer.
 // Every failure returns null so the offline coach answers instead.
 const WMO = {0:"despejado",1:"casi despejado",2:"parcialmente nublado",3:"nublado",45:"niebla",48:"niebla helada",51:"llovizna débil",53:"llovizna",55:"llovizna fuerte",61:"lluvia débil",63:"lluvia",65:"lluvia fuerte",66:"lluvia helada",67:"lluvia helada fuerte",71:"nieve débil",73:"nieve",75:"nieve fuerte",77:"granos de nieve",80:"chubascos débiles",81:"chubascos",82:"chubascos fuertes",85:"chubascos de nieve",86:"chubascos de nieve fuertes",95:"tormenta",96:"tormenta con granizo",99:"tormenta con granizo fuerte"};
 export const weatherLabel = c => WMO[c] || "tiempo variable";
+const STOP = new Set("que quien donde cuando cual cuanto como para por con sin una uno unos unas los las del este esta esto eso ese esa hay fue son ser estar tiene tienen quiero saber dime cuentame explicame sobre entre desde hasta tambien muy mas menos".split(" "));
+export const significantTerms = text => [...new Set((text||"").toLowerCase().normalize("NFD")
+  .replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9ñ ]/g," ").split(/\s+/)
+  .map(w => w.replace(/qu/g,"c").replace(/cu([ao])/g,"c$1")).filter(w => w.length > 3 && !STOP.has(w)))];
+export function searchRelevance(query, title = "", body = "") {
+  const terms = significantTerms(query);
+  if (!terms.length) return { ok:false, coverage:0, terms, matched:[] };
+  const hay = ` ${title} ${body} `.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/qu/g,"c").replace(/cu([ao])/g,"c$1");
+  const matched = terms.filter(t => hay.includes(t));
+  const titleHay = title.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/qu/g,"c").replace(/cu([ao])/g,"c$1");
+  const titleMatched = terms.filter(t => titleHay.includes(t));
+  const coverage = matched.length / terms.length;
+  // One shared generic word is not relevance. Require most of the topic
+  // and at least one term in the title, except a single-term named topic.
+  const ok = coverage >= 0.66 && (titleMatched.length >= 1 || terms.length === 1);
+  return { ok, coverage, terms, matched, titleMatched };
+}
+export const isSearchableQuestion = text => {
+  const q = (text||"").toLowerCase();
+  if (/\b(eso|esto|ese|esa|él|ella|allí|ahi|ahí|entonces|lo de antes|y luego|cuéntame más|sigue)\b/.test(q)) return false;
+  return significantTerms(text).length >= 2;
+};
 export function parseWeatherCity(q="") {
   const m = q.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"")
     .match(/(?:tiempo|clima|llover|nevar|temperatura)(?:[^a-z]+(?:en|de))?\s+([a-z][a-z ]{1,30})$/);
@@ -35,16 +59,21 @@ export function createLiveClient({ fetchImpl = globalThis.fetch, geolocate = nul
     return { ja:"今日の天気です", kana:"きょうの てんきです", es, source:"open-meteo" };
   }
   async function search(text) {
+    if (!isSearchableQuestion(text)) return null;
     const topic = text.replace(/^(¿)?(qué|que|quién|quien|dónde|donde|cuándo|cuando|cuál|cual|cuánto|cuanto)\s+(es|son|fue|está|esta|hay)?\s*/i,"").replace(/[?¿]/g,"").trim();
-    if (topic.length < 3) return null;
-    const s = await getJson(`https://es.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(topic)}&srlimit=1&format=json&origin=*`);
-    const title = s?.query?.search?.[0]?.title; if (!title) return null;
-    const p = await getJson(`https://es.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&exintro=1&exchars=420&titles=${encodeURIComponent(title)}&format=json&origin=*`);
+    const s = await getJson(`https://es.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(topic)}&srlimit=5&format=json&origin=*`);
+    const hits = s?.query?.search || [];
+    const ranked = hits.map(h => ({ ...h, rel: searchRelevance(text, h.title, (h.snippet||"").replace(/<[^>]+>/g,"")) }))
+      .sort((a,b) => b.rel.coverage - a.rel.coverage);
+    const hit = ranked[0];
+    if (!hit?.rel.ok) return null;
+    const p = await getJson(`https://es.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&exintro=1&exchars=300&titles=${encodeURIComponent(hit.title)}&format=json&origin=*`);
     const page = Object.values(p?.query?.pages || {})[0];
-    if (!page?.extract) return null;
-    return { ja:"調べました", kana:"しらべました",
-      es:`${page.extract.replace(/\s+/g," ").trim()} (Fuente: Wikipedia, «${title}».) ¿Quieres que lo digamos en japonés palabra a palabra?`,
-      source:"wikipedia" };
+    const extract = page?.extract?.replace(/\s+/g," ").trim();
+    if (!extract || !searchRelevance(text, hit.title, extract).ok) return null;
+    return { ja:"調べました", kana:"しらべました", title:hit.title,
+      es:`Según Wikipedia sobre «${hit.title}»: ${extract} ¿Quieres que practiquemos una frase japonesa sobre eso?`,
+      source:"wikipedia", relevance:hit.rel.coverage };
   }
   return { weather, search };
 }

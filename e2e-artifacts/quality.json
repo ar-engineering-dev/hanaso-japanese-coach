@@ -7,7 +7,10 @@
     "translation": true,
     "distinctAvatars": true,
     "visemesMove": true,
-    "reuseAdapters": true
+    "reuseAdapters": true,
+    "irrelevantSearchRejected": true,
+    "relevantSearchAccepted": true,
+    "adversarial": true
   },
   "report": {
     "turns": 61,
@@ -19,6 +22,12 @@
     "consecutiveRepeats": 0,
     "corrections": 4,
     "failures": [],
+    "adversarial": {
+      "turns": 22,
+      "passed": 22,
+      "ok": true,
+      "failures": []
+    },
     "ok": true
   },
   "adapters": {

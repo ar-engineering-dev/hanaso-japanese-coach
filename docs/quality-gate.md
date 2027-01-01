@@ -16,3 +16,9 @@ Readaptation rule: every owner-reported failure becomes a benchmark or E2E
 case before the fix ships. Reuse rule: proven open components sit behind
 adapters (TalkingHead MIT avatar, Whisper MIT listening, Kokoro Apache-2.0
 voice) with working free fallbacks, so heavy models never block Pages.
+
+## Adversarial context gate (live9)
+Multi-turn sequences (follow-up ellipsis, correction, topic switch, recall,
+yes/no pending, ambiguity) plus relevance-gated search: an irrelevant
+Wikipedia hit (owner screenshot: Buenos Aires) must be discarded, never
+presented. Procedural hands are banned; facial/head gestures only.

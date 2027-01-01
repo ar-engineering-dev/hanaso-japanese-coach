@@ -37,7 +37,42 @@ export const FLUID_BENCHMARK = [
  C("correccion","すしを好きです",/すき/),C("memoria","¿cómo me llamo?",/Alberto/),
 ];
 const GENERIC = /Pregunta difícil|難しい質問|なるほど、面白いですね|Cuéntame un detalle más y te ayudo/;
-export function runFluidBenchmark(coach) {
+// Adversarial multi-turn sequences: context, ellipsis, correction, topic
+// switch, ambiguity and no-invention. Each sequence runs on a fresh coach.
+const A = (name, turns) => ({ name, turns });
+export const ADVERSARIAL_BENCHMARK = [
+ A("followup-why",[["quiero comer sushi",/たべたい/],["¿y eso por qué?",/sushi|Seguimos/],["cuéntame más",/sushi|ampliar/]]),
+ A("correction",[["háblame de Kioto",/Kioto/],["no, me refería a Osaka",/Osaka/],["¿y en japonés?",/そっち|Osaka/]]),
+ A("ambiguous",[["¿dónde está eso?",/refieres|exactamente/,/Buenos Aires|Wikipedia/]]),
+ A("recall",[["me gusta el café",/コーヒー|cafe/],["¿de qué estábamos hablando?",/café/]]),
+ A("yes-no-pending",[["¿qué tal?",/Estoy bien/],["no",/Qué te pasa/]]),
+ A("topic-switch",[["quiero comer sushi",/たべたい/],["cambiando de tema, ¿qué hora es?",/14:00/]]),
+ A("unknown-honest",[["¿cuál es la capital de Francia?",/no quiero inventarme/,/París|Buenos Aires|Wikipedia/]]),
+ A("repeat-unknown",[["¿qué es la materia oscura?",/inventarme|Cuéntame/],["¿qué es la energía oscura?",/inventarme|Cuéntame/]]),
+ A("memory-chain",[["me llamo Alberto",/Alberto/],["mi mujer es japonesa",/japonesa/],["¿cómo me llamo?",/Alberto/],["¿y tú?",/Volviendo|bien/]]),
+ A("weather-followup",[["¿qué día va a hacer hoy?",/てんき|tiempo/],["sí",/ventana|sol|lluvia/]]),
+];
+export function runAdversarialBenchmark(makeCoach) {
+  const rows = [];
+  for (const seq of ADVERSARIAL_BENCHMARK) {
+    const coach = makeCoach();
+    for (const [input, expect, forbid] of seq.turns) {
+      const r = coach.answer(input);
+      const text = `${r.es} ${r.ja} ${r.kana}`;
+      rows.push({ sequence: seq.name, input, ja: r.ja, es: r.es,
+        pass: expect.test(text) && !(forbid && forbid.test(text)) &&
+          !/Buenos Aires|Milicias creadas/.test(text) });
+    }
+  }
+  // Consecutive unknowns must not repeat the same Japanese line.
+  const seq = rows.filter(r => r.sequence === "repeat-unknown");
+  if (seq.length === 2 && seq[0].ja === seq[1].ja) seq[1].pass = false;
+  return { turns: rows.length, passed: rows.filter(r=>r.pass).length,
+    ok: rows.every(r=>r.pass),
+    failures: rows.filter(r=>!r.pass).map(({sequence,input,ja,es}) =>
+      ({sequence,input,ja,es:es.slice(0,160)})) };
+}
+export function runFluidBenchmark(coach, makeCoach = null) {
   const rows = FLUID_BENCHMARK.map(c => {
     const r = coach.answer(c.input);
     const generic = GENERIC.test(r.es + r.ja) || r.source === "fallback";
@@ -57,7 +92,9 @@ export function runFluidBenchmark(coach) {
     failures: rows.filter(r => !r.pass).map(({topic,input,ja,es,source}) =>
       ({topic,input,ja,es:es.slice(0,160),source})) };
   const t = QUALITY_THRESHOLDS;
-  report.ok = report.turns >= t.minTurns && report.topics >= t.minTopics &&
+  if (makeCoach) { report.adversarial = runAdversarialBenchmark(makeCoach); }
+  report.ok = (!report.adversarial || report.adversarial.ok) &&
+    report.turns >= t.minTurns && report.topics >= t.minTopics &&
     report.passRate >= t.minPassRate && report.fallbackRate <= t.maxFallbackRate &&
     report.uniqueJapaneseRate >= t.minUniqueJapaneseRate &&
     report.consecutiveRepeats <= t.maxConsecutiveRepeats && report.corrections >= 1;

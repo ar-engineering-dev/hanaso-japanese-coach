@@ -3,10 +3,11 @@
 // curriculum: unknown input is admitted, never answered with a drill prompt.
 // An LLM provider can replace this behind the same turn contract:
 // {ja,kana,es,correction_es,score,xp,answered,next_prompt,hint,done}
-import { findPhrase, scenarioTurn, shadowScore } from "./core.js?v=20270101-live8";
-import { PHRASEBOOK, WORDS, matchConversation } from "./conversation.js?v=20270101-live8";
-import { detectCorrection, engage, estimateLevel, focusWords, levelLabel } from "./adaptive.js?v=20270101-live8";
-import { lookupWord, REVERSE_INDEX, matchKnowledge, compose, japaneseNumber } from "./knowledge.js?v=20270101-live8";
+import { findPhrase, scenarioTurn, shadowScore } from "./core.js?v=20270101-live9";
+import { PHRASEBOOK, WORDS, matchConversation } from "./conversation.js?v=20270101-live9";
+import { detectCorrection, engage, estimateLevel, focusWords, levelLabel } from "./adaptive.js?v=20270101-live9";
+import { lookupWord, REVERSE_INDEX, matchKnowledge, compose, japaneseNumber } from "./knowledge.js?v=20270101-live9";
+import { isSearchableQuestion, searchRelevance } from "./live.js?v=20270101-live9";
 
 const fold = s => (s || "").toLowerCase().normalize("NFD")
   .replace(/[\u0300-\u036f]/g, "").replace(/[¿?¡!.,;:]/g, " ").replace(/\s+/g, " ").trim();
@@ -19,7 +20,7 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
     lastUser: "", levelScore: profile?.levelScore ?? 10,
     errors: structuredClone(profile?.errors || []),
     city: profile?.facts?.city || null, job: profile?.facts?.job || null,
-    likes: profile?.facts?.likes || null };
+    likes: profile?.facts?.likes || null, context: null, topicInput: null };
   const steps = scenario?.steps || [];
   const dueError = () => state.errors.find(e => (e.dueTurn ?? 0) <= state.turns && (e.mastered || 0) < 2);
   const goalPrompt = () => dueError()
@@ -49,6 +50,10 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
     if (correction && !extra.correction_es) r.correction_es = correction.es;
     r.focusWords = extra.focusWords || r.focusWords;
     if (extra.pending !== undefined) state.pending = extra.pending;
+    if (state.lastUser && !extra.keepContext) {
+      state.context = { input: state.lastUser, es: r.es, ja, kana };
+      state.topicInput = state.lastUser;
+    }
     state.last = r; state.turns++;
     if (state.lastUser) { state.history.push({ role: "user", content: state.lastUser },
       { role: "assistant", content: r.es }); state.history = state.history.slice(-24); }
@@ -59,6 +64,66 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
     const q = fold(raw), heard = (raw || "").trim(); state.lastUser = heard;
     if (!q) return turn("もう一度お願いします", "もういちど おねがいします",
       "No te he oído. Habla o escribe algo.", { answered: false });
+
+    // Context follow-ups: pronouns/ellipsis refer to the previous turn.
+    // Never send these to search and never invent a new topic for them.
+    const ctx = state.context;
+    const correctionTo = heard.match(/^(?:no[, ]*)?(?:me refer[ií]a a|quiero decir|no eso[, ]*|mejor dicho[, ]*)(.+?)[?¿.!]*$/i);
+    if (correctionTo) {
+      const topic = correctionTo[1].trim();
+      return turn("あ、そっちですね", "あ、そっちですね",
+        `Perdona, te entendí mal. Dejamos «${ctx?.input || "lo anterior"}» y hablamos de «${topic}». Cuéntame qué quieres saber o decir de ${topic}, y lo practicamos en japonés.`,
+        { pending: "clarified-topic" });
+    }
+    if (/^(cambiando de tema|otra cosa|hablemos de otra cosa)[, ]+(.+)$/.test(q)) {
+      const rest = heard.replace(/^[^,]+,\s*/i, "");
+      state.context = null; state.pending = null;
+      return answer(rest);
+    }
+    if (/^(y eso|y eso por que|eso por que|por que eso|por que|y por que|cuentame mas|dime mas|sigue|y luego|y despues|que mas|amplia eso|explica eso)$/.test(q)) {
+      if (!ctx) return turn("何のことですか", "なんのことですか",
+        "¿De qué quieres que siga? Todavía no tenemos un tema en esta conversación.",
+        { answered:false, keepContext:true });
+      return turn("その話ですね", "その はなしですね",
+        `Seguimos con «${ctx.input}». Lo último que te dije fue: ${ctx.es} ¿Qué quieres ampliar: el significado, un ejemplo o cómo decirlo en japonés?`,
+        { keepContext:true, pending:"expand-context" });
+    }
+    if (/^(y en japones|como se dice eso|como digo eso|dilo en japones)$/.test(q) && ctx)
+      return turn(ctx.ja, ctx.kana,
+        `Lo de «${ctx.input}» en japonés era: ${ctx.kana}. Repítelo conmigo.`,
+        { keepContext:true });
+    if (/^(lo de antes|de que estabamos hablando|que estabamos hablando|recuerdas lo de antes)$/.test(q))
+      return ctx
+        ? turn("覚えています", "おぼえています",
+            `Sí: estábamos con «${ctx.input}». Te dije: ${ctx.es} ¿Seguimos por ahí?`,
+            { keepContext:true })
+        : turn("まだ何も", "まだ なにも", "Aún no hemos hablado de nada en esta llamada.",
+            { answered:false, keepContext:true });
+    if (/^(donde esta|donde esta eso|cuando fue eso|quien es|quien era)$/.test(q) && !ctx)
+      return turn("どれですか", "どれですか",
+        "¿A qué te refieres exactamente? Dime el nombre o la cosa y te respondo sin inventármelo.",
+        { answered:false, keepContext:true });
+    if (/^(si|vale|claro|ok|no|no gracias)$/.test(q) && state.pending) {
+      const yes = !/^no/.test(q), pending = state.pending;
+      if (pending === "how_are_you")
+        return turn(yes ? "よかったです" : "大丈夫ですか", yes ? "よかったです" : "だいじょうぶですか",
+          yes ? "Me alegro. ¿Qué has hecho hoy?" : "¿Qué te pasa? Cuéntamelo y lo decimos en japonés.",
+          { pending:null, keepContext:true });
+      if (pending === "weather")
+        return turn("そうですか", "そうですか",
+          yes ? "Vale. Si miras por la ventana, dime: ¿sol, lluvia, nieve o frío? Te enseño la frase exacta."
+              : "Vale, dejamos el tiempo. ¿De qué quieres hablar?",
+          { pending:null, keepContext:true });
+      if (pending === "expand-context")
+        return turn("分かりました", "わかりました",
+          yes && ctx ? `Perfecto, seguimos con «${ctx.input}». Dime una palabra clave y te hago un ejemplo en japonés.`
+                     : "Vale, cambiamos. ¿Qué tema quieres ahora?",
+          { pending:null, keepContext:true });
+    }
+    if (/^y tu$/.test(q) && ctx)
+      return turn("私は大丈夫です", "わたしは だいじょうぶです",
+        `Yo bien, gracias. Volviendo a lo tuyo, «${ctx.input}»: ¿qué pasó después?`,
+        { keepContext:true });
 
     // Lesson drill: only when the input actually attempts the current step
     // (Spanish target, its Japanese, or a close shadowing attempt).
@@ -281,10 +346,11 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
     }
     if (!ai?.enabled) {
       const offline = answer(raw);
-      if (live && offline.source === "fallback" && /^(que|quien|donde|cuando|cual|cuanto)\b/.test(q)) {
+      if (live && offline.source === "fallback" && isSearchableQuestion(heard)) {
         const found = await live.search(heard).catch(() => null);
-        if (found) return { ...offline, ja: found.ja, kana: found.kana, es: found.es,
-          answered: true, source: found.source };
+        if (found && searchRelevance(heard, found.title || "", found.es).ok)
+          return { ...offline, ja: found.ja, kana: found.kana, es: found.es,
+            answered: true, source: found.source };
       }
       return offline;
     }
@@ -293,10 +359,11 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
     if (ai.config?.provider === "free") {
       const offline = answer(raw);
       if (offline.source !== "fallback") return offline;
-      if (live && /^(que|quien|donde|cuando|cual|cuanto)\b/.test(q)) {
+      if (live && isSearchableQuestion(heard)) {
         const found = await live.search(heard).catch(() => null);
-        if (found) return { ...offline, ja: found.ja, kana: found.kana, es: found.es,
-          answered: true, source: found.source };
+        if (found && searchRelevance(heard, found.title || "", found.es).ok)
+          return { ...offline, ja: found.ja, kana: found.kana, es: found.es,
+            answered: true, source: found.source };
       }
       const r = await ai.ask({ tutor, scenario, history: state.history, text: heard, state });
       if (!r.ok) return { ...offline, ai_error: r.error, source: "offline-fallback" };

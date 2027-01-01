@@ -45,3 +45,9 @@ test("bundled MIT GLBs carry the morphs lip-sync/blink drive, and stay small", (
         m.primitives[0].targets?.length ?? 0, `${file} ${m.name}`);
   }
 });
+
+test("no procedural hands (owner regression: uncanny detached hands)", () => {
+  const src = fs.readFileSync(new URL("../src/avatar3d.js", import.meta.url), "utf8");
+  assert.doesNotMatch(src, /makeHand|CapsuleGeometry/);
+  assert.match(src, /handsVisible = false/);
+});

@@ -47,7 +47,7 @@ await page.addInitScript(() => { Object.defineProperty(window, "speechSynthesis"
 page.on("pageerror", e => check("no page errors", false, String(e)));
 await page.goto(url);
 check("start screen picker", await page.locator("#startCall").isVisible());
-check("visible cache-bust version", /20270101-live8/.test(await page.locator("#appVersion").textContent()));
+check("visible cache-bust version", /20270101-live9/.test(await page.locator("#appVersion").textContent()));
 check("no topic filter", await page.locator("#scenarios,#topics").count() === 0);
 await page.click("#newProfile");
 await page.fill("#profileName", "Alberto E2E"); await page.click("#renameProfile");
@@ -150,12 +150,20 @@ check("weather day intent", /Open-Meteo|てんき|tiempo/.test(r.es) && !/Pregun
 for (const q of ["¿qué haces?", "¿dónde estás?", "¿cuánto cuesta?"]) {
   r = await ask(q); check("common " + q, !/Pregunta difícil|難しい質問/.test(r.es + r.kana), r.es);
 }
-check("gestures eyes nose hands human scale", await page.evaluate(async () => {
-  const a = window.__hanaso.avatar; a.gesture("open");
+check("facial gestures, no procedural hands", await page.evaluate(async () => {
+  const a = window.__hanaso.avatar; a.gesture("wink");
   await new Promise(r => setTimeout(r, 500));
-  return a.gestureName === "open" && a.handsVisible && a.handScale <= 0.55 && Array.isArray(a.eyeGaze);
+  return a.gestureName === "wink" && a.handsVisible === false && a.handScale === 0 &&
+    Array.isArray(a.eyeGaze) && typeof a.noseScrunch === "number";
 }));
-await page.screenshot({ path: shot("02-hands.png") });
+await page.screenshot({ path: shot("02-no-hands.png") });
+// Adversarial context in the real UI: follow-ups, correction, ambiguity.
+r = await ask("quiero comer sushi"); r = await ask("¿y eso por qué?");
+check("adversarial follow-up keeps topic", /sushi|Seguimos/.test(r.es) && !/Buenos Aires|Wikipedia/.test(r.es), r.es);
+r = await ask("no, me refería a Osaka");
+check("adversarial correction switches topic", /Osaka/.test(r.es), r.es);
+r = await ask("¿de qué estábamos hablando?");
+check("adversarial recall", /Osaka/.test(r.es), r.es);
 r = await ask("すしを好きです");
 check("correction + big focus word", /が/.test(await page.locator("#fix").textContent()) &&
   await page.locator(".focusWord b").first().isVisible(),

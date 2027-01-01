@@ -106,8 +106,23 @@ test("weather/day and common questions never hit difficult fallback", async () =
   }
   assert.match(mk().answer("¿qué día va a hacer hoy?").es, /てんき|tiempo/);
   const live = { weather: async () => ({ja:"今日の天気です",kana:"きょうの てんきです",es:"Hoy en Yonago: nieve, 3 °C. Fuente: Open-Meteo.",source:"open-meteo"}),
-    search: async () => ({ja:"調べました",kana:"しらべました",es:"Dato buscado. Fuente: Wikipedia.",source:"wikipedia"}) };
+    search: async () => ({ja:"調べました",kana:"しらべました",title:"Cuásar",es:"Según Wikipedia sobre «Cuásar»: un quásar exótico es un núcleo galáctico activo.",source:"wikipedia"}) };
   const c2 = createCoach({ phrases, tutor: TUTORS[0], scenario: SCENARIOS[0], live });
   assert.equal((await c2.answerAsync("¿qué día va a hacer hoy?")).source, "open-meteo");
   assert.equal((await c2.answerAsync("¿qué es un quásar exótico?")).source, "wikipedia");
+});
+
+test("adversarial context: follow-up, correction, ambiguity, no invention", async () => {
+  const c = mk();
+  c.answer("quiero comer sushi");
+  assert.match(c.answer("¿y eso por qué?").es, /sushi|Seguimos/);
+  assert.match(c.answer("no, me refería a Osaka").es, /Osaka/);
+  assert.match(c.answer("¿de qué estábamos hablando?").es, /Osaka/);
+  assert.match(mk().answer("¿dónde está eso?").es, /refieres|exactamente/);
+  const live = { weather: async () => null, search: async () => ({
+    ja:"調べました", kana:"しらべました", title:"Milicias creadas en Buenos Aires",
+    es:"La reconquista de Buenos Aires en 1806.", source:"wikipedia" }) };
+  const c2 = createCoach({ phrases, tutor: TUTORS[0], scenario: SCENARIOS[0], live });
+  const r = await c2.answerAsync("¿cuál es la capital de Francia?");
+  assert.doesNotMatch(r.es, /Buenos Aires/); assert.notEqual(r.source, "wikipedia");
 });
