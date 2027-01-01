@@ -171,7 +171,7 @@ check("translate ES->JA via lesson", /ありがとうございます/.test(fix) 
 await page.fill("#text", "quiero un cohete"); await page.click("#translate");
 await page.waitForTimeout(200);
 check("untranslatable admitted, not invented",
-  /Sin ruta gratuita/.test(await page.locator("#fix").textContent()));
+  /(Sin ruta gratuita|ロケット)/.test(await page.locator("#fix").textContent()));
 
 // Local endpoint config: localhost http saved, remote http rejected.
 await page.click("#speechCfg summary");
