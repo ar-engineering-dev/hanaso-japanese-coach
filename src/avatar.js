@@ -1,6 +1,6 @@
 // TalkingHead avatar seam (MIT). No avatar asset is bundled: a GLB URL is
 // only loaded when its licence was verified (CC0) by the deployer.
-import { kanaVisemes } from "./core.js?v=20270101-live12";
+import { kanaVisemes } from "./core.js?v=20270101-live13";
 export const TALKINGHEAD = {
   repo: "https://github.com/met4citizen/TalkingHead",
   licence: "MIT", moduleUrl: null, // set to a pinned CDN/self-hosted build

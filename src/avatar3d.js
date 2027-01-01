@@ -4,9 +4,9 @@
 // Lip-sync drives each model's Oculus viseme morph targets per kana vowel;
 // ARKit morphs handle blink/brow. Different geometry, face, hair and
 // clothing per tutor — not one model recoloured.
-import * as THREE from "../vendor/three.module.min.js?v=20270101-live12";
-import { GLTFLoader } from "../vendor/GLTFLoader.js?v=20270101-live12";
-import { MeshoptDecoder } from "../vendor/MeshoptDecoder.js?v=20270101-live12";
+import * as THREE from "../vendor/three.module.min.js?v=20270101-live13";
+import { GLTFLoader } from "../vendor/GLTFLoader.js?v=20270101-live13";
+import { MeshoptDecoder } from "../vendor/MeshoptDecoder.js?v=20270101-live13";
 
 // Mouth shape per vowel viseme: [openness, width, roundness] (contract/tests)
 export const VISEME_SHAPES = {
@@ -32,7 +32,7 @@ export const AVATAR_MODELS = {
 
 export function createAvatar3D(canvas, tutorId = "yuki") {
   const modelFile = AVATAR_MODELS[tutorId] || AVATAR_MODELS.yuki;
-  const modelUrl = new URL(`../assets/${modelFile}?v=20270101-live12`, import.meta.url).href;
+  const modelUrl = new URL(`../assets/${modelFile}?v=20270101-live13`, import.meta.url).href;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -83,7 +83,7 @@ export function createAvatar3D(canvas, tutorId = "yuki") {
     },
     dispose() {
       api.stop(); cancelAnimationFrame(raf);
-      removeEventListener("resize", resize);
+      removeEventListener("resize", resize); resizeObserver?.disconnect();
       scene.traverse(o => {
         o.geometry?.dispose();
         for (const m of [].concat(o.material || [])) { m.map?.dispose(); m.dispose(); }
@@ -138,6 +138,11 @@ export function createAvatar3D(canvas, tutorId = "yuki") {
     camera.updateProjectionMatrix();
   }
   resize(); addEventListener("resize", resize);
+  // Layout can shrink the stage without a window resize (long captions,
+  // mobile browser chrome): reframe so the head is never clipped.
+  const resizeObserver = typeof ResizeObserver === "function"
+    ? new ResizeObserver(() => resize()) : null;
+  resizeObserver?.observe(canvas);
 
   let raf, lastFrame = 0, blinkAt = performance.now() + 1800;
   function frame(now) {

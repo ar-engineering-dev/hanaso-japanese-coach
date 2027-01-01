@@ -47,7 +47,7 @@ await page.addInitScript(() => { Object.defineProperty(window, "speechSynthesis"
 page.on("pageerror", e => check("no page errors", false, String(e)));
 await page.goto(url);
 check("start screen picker", await page.locator("#startCall").isVisible());
-check("visible cache-bust version", /20270101-live12/.test(await page.locator("#appVersion").textContent()));
+check("visible cache-bust version", /20270101-live13/.test(await page.locator("#appVersion").textContent()));
 check("no topic filter", await page.locator("#scenarios,#topics").count() === 0);
 await page.click("#newProfile");
 await page.fill("#profileName", "Alberto E2E"); await page.click("#renameProfile");
@@ -68,18 +68,18 @@ await page.evaluate(() => window.__hanaso.avatar.ready);
 check("tutor avatar model loaded", await page.evaluate(() =>
   !window.__hanaso.avatar.error), await page.evaluate(() => window.__hanaso.avatar.error || ""));
 await page.waitForTimeout(600);
-const stageBox = await page.evaluate(() => { const r = document.getElementById("stage").getBoundingClientRect();
-  return { x: r.x, y: r.y + scrollY, width: r.width, height: r.height }; });
-await page.screenshot({ path: shot("01-call.png"), clip: stageBox, fullPage: true });
+// Element screenshots only: manual clip boxes go stale/off-viewport once
+// long captions scroll the page, which clipped the tutor's head.
+const stageShot = async name => {
+  await page.locator("#stage").scrollIntoViewIfNeeded();
+  await page.waitForTimeout(150);
+  return page.locator("#stage").screenshot({ path: shot(name) });
+};
+await stageShot("01-call.png");
 
 // Regression (owner report): tutors must be visibly different models, not
 // one model recoloured. Visit Ren and Aoi, screenshot each stage, and
 // require canvas pixels to differ from Yuki's and from each other.
-const stageShot = async name => {
-  const box = await page.evaluate(() => { const r = document.getElementById("stage").getBoundingClientRect();
-    return { x: r.x, y: r.y + scrollY, width: r.width, height: r.height }; });
-  return page.screenshot({ path: shot(name), clip: box, fullPage: true });
-};
 const tutorShots = { yuki: await stageShot("01-yuki.png") };
 for (const [id, name] of [["ren", "Ren"], ["aoi", "Aoi"]]) {
   await page.click("#end"); await page.waitForTimeout(300);
@@ -223,11 +223,15 @@ const samples = await page.evaluate(async () => {
 const spread = Math.max(...samples) - Math.min(...samples);
 check("lip-sync mouth moves over time", spread > 0.35,
   `spread=${spread.toFixed(2)} min=${Math.min(...samples).toFixed(2)} max=${Math.max(...samples).toFixed(2)}`);
-const box = await page.evaluate(() => { const r = document.getElementById("avatar3d").getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; });
-const a = await page.screenshot({ clip: box });
+await page.locator("#avatar3d").scrollIntoViewIfNeeded();
+const stageVisible = await page.locator("#stage").boundingBox();
+check("avatar stage fully in viewport (head not clipped)",
+  !!stageVisible && stageVisible.y >= 0 && stageVisible.y + stageVisible.height <= 760,
+  JSON.stringify(stageVisible));
+const a = await page.locator("#avatar3d").screenshot();
 await page.evaluate(() => window.__hanaso.ask("hola"));
 await page.waitForTimeout(350);
-const b = await page.screenshot({ clip: box });
+const b = await page.locator("#avatar3d").screenshot();
 check("avatar canvas pixels change while speaking", !a.equals(b), `${a.length} vs ${b.length} bytes`);
 await page.screenshot({ path: shot("02-speaking.png") });
 // Fluid approval cycle in the real UI: many turns/topics, no generic loop.

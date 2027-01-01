@@ -6,12 +6,12 @@
 //  correction_es,score,xp,answered,next_prompt,hint,done}
 // ja/kana/es are ONE aligned sentence (natural kanji / hiragana reading /
 // exact Spanish); every other word lives in explanation_es. See alignment.js.
-import { findPhrase, scenarioTurn, shadowScore } from "./core.js?v=20270101-live12";
-import { PHRASEBOOK, WORDS, matchConversation } from "./conversation.js?v=20270101-live12";
-import { detectCorrection, engage, estimateLevel, focusWords, levelLabel } from "./adaptive.js?v=20270101-live12";
-import { lookupWord, REVERSE_INDEX, matchKnowledge, compose, japaneseNumber } from "./knowledge.js?v=20270101-live12";
-import { isSearchableQuestion, searchRelevance } from "./live.js?v=20270101-live12";
-import { alignTurn, hourReading, minuteReading, stripMarkdown } from "./alignment.js?v=20270101-live12";
+import { findPhrase, scenarioTurn, shadowScore } from "./core.js?v=20270101-live13";
+import { PHRASEBOOK, WORDS, matchConversation } from "./conversation.js?v=20270101-live13";
+import { detectCorrection, engage, estimateLevel, focusWords, levelLabel } from "./adaptive.js?v=20270101-live13";
+import { lookupWord, REVERSE_INDEX, matchKnowledge, compose, japaneseNumber } from "./knowledge.js?v=20270101-live13";
+import { isSearchableQuestion, searchRelevance } from "./live.js?v=20270101-live13";
+import { alignTurn, hourReading, minuteReading, stripMarkdown } from "./alignment.js?v=20270101-live13";
 
 const fold = s => (s || "").toLowerCase().normalize("NFD")
   .replace(/[\u0300-\u036f]/g, "").replace(/[¿?¡!.,;:]/g, " ").replace(/\s+/g, " ").trim();

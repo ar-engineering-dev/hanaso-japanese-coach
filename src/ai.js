@@ -4,7 +4,7 @@
 // lives only in the user's browser storage and is sent only to the endpoint
 // the user configured. Every failure falls back to the offline coach.
 import { alignTurn, naturalJapanese, stripMarkdown, toHiragana, validateAlignment }
-  from "./alignment.js?v=20270101-live12";
+  from "./alignment.js?v=20270101-live13";
 export const AI_PRESETS = {
   off: { label: "Sin IA (offline)", baseUrl: "", model: "" },
   free: { label: "IA gratuita sin clave (con fallback)", baseUrl: "https://text.pollinations.ai", model: "openai" },

@@ -15,8 +15,8 @@
 // Spanish is a long explanation next to a short Japanese header is rejected
 // (owner regression, live11 screenshot: 調べたいですね next to a long
 // unrelated Spanish paragraph about tomorrow morning).
-import { PHRASEBOOK, TOPICS } from "./conversation.js?v=20270101-live12";
-import { WORD_INDEX, VERB_INDEX, japaneseNumber } from "./knowledge.js?v=20270101-live12";
+import { PHRASEBOOK, TOPICS } from "./conversation.js?v=20270101-live13";
+import { WORD_INDEX, VERB_INDEX, japaneseNumber } from "./knowledge.js?v=20270101-live13";
 
 export const stripMarkdown = s => String(s || "")
   .replace(/\*\*([^*]+)\*\*/g, "$1").replace(/__([^_]+)__/g, "$1")

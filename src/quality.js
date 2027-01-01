@@ -1,6 +1,6 @@
 // Approval-cycle benchmark: fluid interaction, not three canned phrases.
 // A release fails here before a human ever has to test it.
-import { validateAlignment } from "./alignment.js?v=20270101-live12";
+import { validateAlignment } from "./alignment.js?v=20270101-live13";
 export const QUALITY_THRESHOLDS = Object.freeze({
   minTurns: 60, minTopics: 12, minPassRate: 0.95, maxFallbackRate: 0.05,
   minUniqueJapaneseRate: 0.75, maxConsecutiveRepeats: 0,
