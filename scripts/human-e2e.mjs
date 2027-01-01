@@ -47,7 +47,7 @@ await page.addInitScript(() => { Object.defineProperty(window, "speechSynthesis"
 page.on("pageerror", e => check("no page errors", false, String(e)));
 await page.goto(url);
 check("start screen picker", await page.locator("#startCall").isVisible());
-check("visible cache-bust version", /20270101-live7/.test(await page.locator("#appVersion").textContent()));
+check("visible cache-bust version", /20270101-live8/.test(await page.locator("#appVersion").textContent()));
 check("no topic filter", await page.locator("#scenarios,#topics").count() === 0);
 await page.click("#newProfile");
 await page.fill("#profileName", "Alberto E2E"); await page.click("#renameProfile");
@@ -180,6 +180,12 @@ await page.waitForTimeout(350);
 const b = await page.screenshot({ clip: box });
 check("avatar canvas pixels change while speaking", !a.equals(b), `${a.length} vs ${b.length} bytes`);
 await page.screenshot({ path: shot("02-speaking.png") });
+// Fluid approval cycle in the real UI: many turns/topics, no generic loop.
+const fluidInputs=["quiero comer sushi","ayer fui a la playa","mañana quiero viajar a Osaka","mi mujer es japonesa","quiero practicar conversación","háblame de Kioto","enséñame algo nuevo","¿qué día va a hacer hoy?","trabajo como programador","tengo dos hijos","quiero comprar una chaqueta","cuéntame un chiste","vocabulario de comida","explícame el pasado","me duele la espalda","¿cuánto cuesta?","quiero reservar un hotel","hace frío hoy","¿qué opinas de la inteligencia artificial?","quiero pedir ramen"];
+const fluidJas=[];
+for(const input of fluidInputs){ r=await ask(input); fluidJas.push(r.kana);
+  check("fluid "+input, !/Pregunta difícil|難しい質問|面白いですね/.test(r.es+r.kana), r.es); }
+check("fluid unique responses", new Set(fluidJas).size>=16, fluidJas.join(" | "));
 check("conversation saved in profile", await page.evaluate(() =>
   window.__hanaso.profile.messages.length >= 8 &&
   window.__hanaso.profile.errors.length >= 1));

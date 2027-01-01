@@ -4,9 +4,9 @@
 // Lip-sync drives each model's Oculus viseme morph targets per kana vowel;
 // ARKit morphs handle blink/brow. Different geometry, face, hair and
 // clothing per tutor — not one model recoloured.
-import * as THREE from "../vendor/three.module.min.js?v=20270101-live7";
-import { GLTFLoader } from "../vendor/GLTFLoader.js?v=20270101-live7";
-import { MeshoptDecoder } from "../vendor/MeshoptDecoder.js?v=20270101-live7";
+import * as THREE from "../vendor/three.module.min.js?v=20270101-live8";
+import { GLTFLoader } from "../vendor/GLTFLoader.js?v=20270101-live8";
+import { MeshoptDecoder } from "../vendor/MeshoptDecoder.js?v=20270101-live8";
 
 // Mouth shape per vowel viseme: [openness, width, roundness] (contract/tests)
 export const VISEME_SHAPES = {
@@ -32,7 +32,7 @@ export const AVATAR_MODELS = {
 
 export function createAvatar3D(canvas, tutorId = "yuki") {
   const modelFile = AVATAR_MODELS[tutorId] || AVATAR_MODELS.yuki;
-  const modelUrl = new URL(`../assets/${modelFile}?v=20270101-live7`, import.meta.url).href;
+  const modelUrl = new URL(`../assets/${modelFile}?v=20270101-live8`, import.meta.url).href;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -185,7 +185,7 @@ export function createAvatar3D(canvas, tutorId = "yuki") {
     morph("browInnerUp").target = Math.max(morph("browInnerUp").target, api.noseScrunch * 0.7);
     // Hands rise only during a gesture; rest below frame.
     const gesturing = now < gestureUntil;
-    api.handsVisible = gesturing; api.handScale = gesturing ? 0.55 : 0;
+    api.handsVisible = gesturing; api.handScale = gesturing ? 0.56 : 0;
     hands.forEach((hand, hi) => {
       const side = hand.userData.side;
       const active = gesturing && (api.gestureName === "open" || side === 1);
@@ -196,7 +196,7 @@ export function createAvatar3D(canvas, tutorId = "yuki") {
       hand.rotation.z = side * (api.gestureName === "point" && side === 1 ? -1.15
         : api.gestureName === "thumbs" && side === 1 ? -0.25
         : Math.sin(t * 9) * (api.gestureName === "wave" && side === 1 ? 0.45 : 0.08));
-      hand.scale.setScalar(active ? 0.55 : 0.001); // human scale vs bust, never giant
+      hand.scale.setScalar(active ? 0.56 : 0.001); // human scale vs bust, never giant
     });
     // No head bone in these busts: gentle whole-model sway/nod instead.
     // Kept tiny — generated models are rougher from the side.

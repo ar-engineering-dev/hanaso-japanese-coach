@@ -294,7 +294,7 @@ export function matchKnowledge({raw,q,state,tutor}){
   let m; const idx=(state.knowIdx=(state.knowIdx||0)+1);
   // Teach/explain intent FIRST (before grammar-key lookup): "algo" is not a
   // grammar topic, it is a request for any lesson.
-  if(/^(explicame|ensename|ensenadme|dime|cuentame|hablame|quiero aprender|quiero que me expliques|quiero que me ensenes|leccion|clase|tema nuevo|algo nuevo|sorprendeme)( algo| una cosa| cosas| japones| de japones| nuevo| nueva| de algo)?$/.test(q))
+  if(/^(explicame|ensename|ensenadme|dime|cuentame|hablame|quiero aprender|quiero que me expliques|quiero que me ensenes|leccion|clase|tema nuevo|algo nuevo|sorprendeme)( algo( nuevo| nueva)?| una cosa| cosas| japones| de japones| nuevo| nueva| de algo)?$/.test(q))
     return teachLesson(state);
   if((m=q.match(/^(?:explicame|ensename|quiero aprender)\s+(?:el |la |los |las |un |una |sobre )?(.+)$/))){
     const topic=m[1].trim();
@@ -322,7 +322,7 @@ export function matchKnowledge({raw,q,state,tutor}){
   if((m=q.match(/(?:vocabulario|palabras|frases)(?: de| sobre)? ([a-zñ ]+)$/))){
     const cat=CAT_ALIAS[m[1].trim()]||CAT_ALIAS[m[1].trim().split(" ")[0]];
     if(cat){state.lastCat=cat;const list=Object.entries(LEXICON[cat]).slice((idx*5)%20,(idx*5)%20+12);
-      return T("どうぞ","どうぞ",`Vocabulario de ${cat} (${Object.keys(LEXICON[cat]).length} palabras en mi lista): `+
+      return T(`${cat}の言葉です`,"ことばです",`Vocabulario de ${cat} (${Object.keys(LEXICON[cat]).length} palabras en mi lista): `+
         list.map(([es,k])=>`${es}=${k}`).join(" · ")+". Pide «más» para seguir.");}}
   if(/^(mas|mas palabras|otras|otra tanda)$/.test(q)&&state.lastCat){
     const cat=state.lastCat,all=Object.entries(LEXICON[cat]);

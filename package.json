@@ -4,8 +4,9 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "test": "node --test",
+    "test": "node scripts/quality-gate.mjs && node --test",
     "e2e": "bash scripts/human-e2e.sh",
-    "serve": "python3 -m http.server 8000"
+    "serve": "python3 -m http.server 8000",
+    "quality": "node scripts/quality-gate.mjs"
   }
 }

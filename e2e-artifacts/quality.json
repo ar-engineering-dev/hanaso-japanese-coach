@@ -1,0 +1,44 @@
+{
+  "ok": true,
+  "checks": {
+    "fluid": true,
+    "voiceNeverSpanish": true,
+    "naturalSpeech": true,
+    "translation": true,
+    "distinctAvatars": true,
+    "visemesMove": true,
+    "reuseAdapters": true
+  },
+  "report": {
+    "turns": 61,
+    "topics": 23,
+    "passed": 61,
+    "passRate": 1,
+    "fallbackRate": 0,
+    "uniqueJapaneseRate": 0.9180327868852459,
+    "consecutiveRepeats": 0,
+    "corrections": 4,
+    "failures": [],
+    "ok": true
+  },
+  "adapters": {
+    "avatar": {
+      "name": "TalkingHead",
+      "licence": "MIT",
+      "mode": "optional-adapter",
+      "fallback": "bundled Three.js GLB tutors with kana visemes and gestures"
+    },
+    "listening": {
+      "name": "Whisper",
+      "licence": "MIT",
+      "mode": "optional-local-endpoint",
+      "fallback": "Web Speech ES/JA with n-best alternatives"
+    },
+    "voice": {
+      "name": "Kokoro",
+      "licence": "Apache-2.0",
+      "mode": "optional-local-endpoint",
+      "fallback": "ranked native Japanese browser voice, never Spanish for Japanese"
+    }
+  }
+}

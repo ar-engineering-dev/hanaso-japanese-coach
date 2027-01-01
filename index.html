@@ -48,7 +48,7 @@ details{font-size:14px;opacity:.95}details summary{cursor:pointer;text-align:cen
 </style>
 
 <main id="start">
-  <h1>HANASŌ 話そう</h1><p class="sub" id="appVersion">Versión 20270101-live7</p>
+  <h1>HANASŌ 話そう</h1><p class="sub" id="appVersion">Versión 20270101-live8</p>
   <p class="sub">Conversación libre, de lo que sea. Se adapta a tu nivel, te corrige, recuerda errores y guarda tu progreso.</p>
   <h2>1. Tutor</h2><div class="cards" id="tutors"></div>
   <h2>2. Perfil personal</h2>
@@ -85,7 +85,7 @@ details{font-size:14px;opacity:.95}details summary{cursor:pointer;text-align:cen
 </main>
 
 <main id="call">
-  <div class="top"><b>HANASŌ 話そう <small id="appVersionCall">20270101-live7</small></b><span class="badge" id="progress">0 XP</span></div>
+  <div class="top"><b>HANASŌ 話そう <small id="appVersionCall">20270101-live8</small></b><span class="badge" id="progress">0 XP</span></div>
   <section id="stage"><canvas id="avatar3d" aria-label="Tutor 3D"></canvas>
     <div id="who"><b id="tutorName">Yuki</b> <span id="status">en llamada · 00:00</span></div></section>
   <section id="captions">
@@ -126,19 +126,19 @@ details{font-size:14px;opacity:.95}details summary{cursor:pointer;text-align:cen
 </main>
 
 <script type="module">
-import { TUTORS, SCENARIOS } from "./src/core.js?v=20270101-live7";
-import { loadProfiles, saveProfiles, activeProfile, newProfile, recordTurn, exportProfiles, importProfiles } from "./src/profile.js?v=20270101-live7";
-import { createCoach } from "./src/coach.js?v=20270101-live7";
-import { AI_PRESETS, createAiClient, loadAiConfig, saveAiConfig } from "./src/ai.js?v=20270101-live7";
-import { createLiveClient } from "./src/live.js?v=20270101-live7";
-import { createAvatar3D } from "./src/avatar3d.js?v=20270101-live7";
-import { visemeTrack } from "./src/avatar.js?v=20270101-live7";
+import { TUTORS, SCENARIOS } from "./src/core.js?v=20270101-live8";
+import { loadProfiles, saveProfiles, activeProfile, newProfile, recordTurn, exportProfiles, importProfiles } from "./src/profile.js?v=20270101-live8";
+import { createCoach } from "./src/coach.js?v=20270101-live8";
+import { AI_PRESETS, createAiClient, loadAiConfig, saveAiConfig } from "./src/ai.js?v=20270101-live8";
+import { createLiveClient } from "./src/live.js?v=20270101-live8";
+import { createAvatar3D } from "./src/avatar3d.js?v=20270101-live8";
+import { visemeTrack } from "./src/avatar.js?v=20270101-live8";
 import { webSpeechInput, transcribeAudio, recordAudio, translateText,
   loadSpeechConfig, saveSpeechConfig, rankJapaneseVoices, pickJapaneseVoice,
-  speechChunks } from "./src/seams.js?v=20270101-live7";
+  speechChunks } from "./src/seams.js?v=20270101-live8";
 
 const $ = id => document.getElementById(id);
-const phrases = await (await fetch("./data/sample.json?v=20270101-live7")).json();
+const phrases = await (await fetch("./data/sample.json?v=20270101-live8")).json();
 let profileDoc = loadProfiles(localStorage);
 let profile = activeProfile(profileDoc);
 let tutor = TUTORS.find(t => t.id === profile.tutorId) || TUTORS[0];

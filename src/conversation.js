@@ -475,7 +475,7 @@ export function matchConversation({ raw, q, state, tutor, now }) {
     if (p?.startsWith("yesno")) return t("そうですか", "そうですか", "Vale, entendido. Sin problema: cambiamos de tema si quieres.");
     return t("そうですか", "そうですか", "Vale. ¿Prefieres otro tema? Di «otro tema».");
   }
-  if (state.pending && !["quiz","free_answer"].includes(state.pending) && q.length <= 60 && !/^(que|como|donde|cuando|por que|quien|cuanto|cual)\b/.test(q)) {
+  if (state.pending && !["quiz","free_answer"].includes(state.pending) && q.length <= 42 && !/^(que|como|donde|cuando|por que|quien|cuanto|cual|quiero|manana|ayer|hoy|voy|tengo|me gusta|trabajo)\b/.test(q)) {
     const p = state.pending; state.pending = null;
     const heard = (raw || "").trim().replace(/[¿?¡!.]/g, "");
     if (p === "job") { state.job = q;

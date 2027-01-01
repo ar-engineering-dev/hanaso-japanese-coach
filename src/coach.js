@@ -3,10 +3,10 @@
 // curriculum: unknown input is admitted, never answered with a drill prompt.
 // An LLM provider can replace this behind the same turn contract:
 // {ja,kana,es,correction_es,score,xp,answered,next_prompt,hint,done}
-import { findPhrase, scenarioTurn, shadowScore } from "./core.js?v=20270101-live7";
-import { PHRASEBOOK, WORDS, matchConversation } from "./conversation.js?v=20270101-live7";
-import { detectCorrection, engage, estimateLevel, focusWords, levelLabel } from "./adaptive.js?v=20270101-live7";
-import { lookupWord, REVERSE_INDEX, matchKnowledge, compose, japaneseNumber } from "./knowledge.js?v=20270101-live7";
+import { findPhrase, scenarioTurn, shadowScore } from "./core.js?v=20270101-live8";
+import { PHRASEBOOK, WORDS, matchConversation } from "./conversation.js?v=20270101-live8";
+import { detectCorrection, engage, estimateLevel, focusWords, levelLabel } from "./adaptive.js?v=20270101-live8";
+import { lookupWord, REVERSE_INDEX, matchKnowledge, compose, japaneseNumber } from "./knowledge.js?v=20270101-live8";
 
 const fold = s => (s || "").toLowerCase().normalize("NFD")
   .replace(/[\u0300-\u036f]/g, "").replace(/[¿?¡!.,;:]/g, " ").replace(/\s+/g, " ").trim();
@@ -129,6 +129,16 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
     if (/que quieres hacer|que hacemos hoy|planes para hoy/.test(q))
       return turn("一緒に練習しましょう", "いっしょに れんしゅうしましょう", "Hoy practicamos conversación libre: tiempo, comida, planes o lo que quieras. きょう なにを しますか = ¿qué hacemos hoy?");
 
+    if (/mi (mujer|esposa) es japonesa|mi marido es japones/.test(q))
+      return turn("奥さんは日本人なんですね", "おくさんは にほんじんなんですね", "Tu mujer es japonesa: つまは にほんじんです. Podéis practicar en casa; ¿habláis japonés a veces?");
+    if (/quiero practicar (conversacion|japones|hablar)|practiquemos/.test(q))
+      return turn("会話を練習しましょう", "かいわを れんしゅうしましょう", "Perfecto: conversación libre, sin temas cerrados. Te corrijo y te pregunto. ¿Qué hiciste hoy?");
+    if (/hablame de (kioto|kyoto)/.test(q))
+      return turn("京都は古い町です", "きょうとは ふるい まちです", "Kioto fue capital de Japón y conserva templos, barrios de geishas y el río Kamo. きょうとは ふるい まちです = Kioto es una ciudad antigua. ¿Has estado?");
+    if (/駅はどこですか|えきはどこですか/.test(heard))
+      return turn("駅はあちらです", "えきは あちらです", "Preguntas dónde está la estación: えきは どこですか. Respuesta típica: えきは あちらです = la estación está por allí.");
+    if (/manana quiero (viajar|ir) a (.+)/.test(q)) { const city=q.match(/manana quiero (?:viajar|ir) a (.+)/)[1];
+      return turn("明日旅行するんですね", "あした りょこうするんですね", `Mañana quieres ir a ${city}: あした ${city}へ いきたいです. ¿En tren o en coche?`); }
     // Identity / small talk — the regression cases from user feedback.
     if (/quien eres|como te llamas|tu nombre|presentate/.test(q))
       return turn(`私は${tutor.name}です。日本語の先生です`,
