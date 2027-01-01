@@ -3,11 +3,11 @@
 // curriculum: unknown input is admitted, never answered with a drill prompt.
 // An LLM provider can replace this behind the same turn contract:
 // {ja,kana,es,correction_es,score,xp,answered,next_prompt,hint,done}
-import { findPhrase, scenarioTurn, shadowScore } from "./core.js?v=20270101-live9";
-import { PHRASEBOOK, WORDS, matchConversation } from "./conversation.js?v=20270101-live9";
-import { detectCorrection, engage, estimateLevel, focusWords, levelLabel } from "./adaptive.js?v=20270101-live9";
-import { lookupWord, REVERSE_INDEX, matchKnowledge, compose, japaneseNumber } from "./knowledge.js?v=20270101-live9";
-import { isSearchableQuestion, searchRelevance } from "./live.js?v=20270101-live9";
+import { findPhrase, scenarioTurn, shadowScore } from "./core.js?v=20270101-live10";
+import { PHRASEBOOK, WORDS, matchConversation } from "./conversation.js?v=20270101-live10";
+import { detectCorrection, engage, estimateLevel, focusWords, levelLabel } from "./adaptive.js?v=20270101-live10";
+import { lookupWord, REVERSE_INDEX, matchKnowledge, compose, japaneseNumber } from "./knowledge.js?v=20270101-live10";
+import { isSearchableQuestion, searchRelevance } from "./live.js?v=20270101-live10";
 
 const fold = s => (s || "").toLowerCase().normalize("NFD")
   .replace(/[\u0300-\u036f]/g, "").replace(/[¿?¡!.,;:]/g, " ").replace(/\s+/g, " ").trim();
@@ -64,6 +64,29 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
     const q = fold(raw), heard = (raw || "").trim(); state.lastUser = heard;
     if (!q) return turn("もう一度お願いします", "もういちど おねがいします",
       "No te he oído. Habla o escribe algo.", { answered: false });
+
+    if (state.pending === "level-test-offer" && /^(si|vale|claro|ok|vamos|adelante)$/.test(q))
+      return turn("では、テストです", "では、テストです",
+        "Mini-evaluación 1/3: di en japonés «quiero comer sushi». Escríbelo o dilo como puedas.",
+        { pending: "level-test-1", source: "local-level" });
+    if (state.pending?.startsWith("level-test-") && state.pending !== "level-test-offer") {
+      const stepN = Number(state.pending.at(-1));
+      const checks = [/すし.*(たべたい|食べたい)|sushi.*tabetai/i,
+        /きょう.*(さむい|寒い)|kyou.*samui/i, /えき.*どこ|駅.*どこ|eki.*doko/i];
+      const ok = checks[stepN - 1]?.test(heard);
+      state.levelTestScore = (state.levelTestScore || 0) + (ok ? 1 : 0);
+      const feedback = ok ? "Correcto." : ["Era: すしが たべたいです.", "Era: きょうは さむいです.",
+        "Era: えきは どこですか."][stepN - 1];
+      if (stepN < 3)
+        return turn(ok ? "正解です" : "惜しいです", ok ? "せいかいです" : "おしいです",
+          `${feedback} Mini-evaluación ${stepN + 1}/3: ${stepN === 1 ? "di «hoy hace frío»" : "pregunta «¿dónde está la estación?»"} en japonés.`,
+          { pending: `level-test-${stepN + 1}`, source: "local-level" });
+      const score = state.levelTestScore; state.levelTestScore = 0;
+      state.levelScore = Math.max(5, Math.min(95, 12 + score * 22));
+      return turn("テスト終わりです", "テスト おわりです",
+        `${feedback} Resultado: ${score}/3. Nivel estimado ahora: ${levelLabel(state.levelScore)} (${state.levelScore}/100). ${score === 3 ? "Puedes pasar a frases con pasado y razones." : score ? "Sigue con frases cortas y partículas は/が/を." : "Empezamos por saludos, gustos y deseos con 〜たい."}`,
+        { pending: null, source: "local-level" });
+    }
 
     // Context follow-ups: pronouns/ellipsis refer to the previous turn.
     // Never send these to search and never invent a new topic for them.
@@ -224,6 +247,13 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
     if (/adios|hasta luego|chao|sayonara|さようなら/.test(q))
       return turn("さようなら、またね", "さようなら、またね", "Adiós, hasta pronto. またね (mata ne).",
         { next_prompt: "Pulsa «Terminar» o sigue practicando." });
+    if (/(cual es mi nivel|que nivel (tengo|de japones)|mi nivel de japones|evalua(me)? (mi )?(nivel|japones)|como voy (con|en) (el )?japones|nivel jlpt|que jlpt|soy (a0|a1|a2|b1|b2|n5|n4|n3))/.test(q)) {
+      const jlpt = state.levelScore >= 70 ? "cerca de N4" : state.levelScore >= 45 ? "N5 sólido / camino a N4"
+        : state.levelScore >= 22 ? "N5 inicial" : "antes de N5";
+      return turn("今のレベルですね", "いまの レベルですね",
+        `Por lo que has producido en esta conversación, tu nivel estimado es ${levelLabel(state.levelScore)} (${state.levelScore}/100), ${jlpt}. Es una estimación de práctica, no un examen oficial: se basa en tus turnos, errores y frases japonesas, no solo en preguntar en español. ¿Quieres una mini-evaluación de 3 preguntas para afinarlo?`,
+        { pending: "level-test-offer", source: "local-level" });
+    }
     if (/que puedes hacer|ayuda|como funciona|que hacemos/.test(q))
       return turn("一緒に日本語を練習しましょう", "いっしょに にほんごを れんしゅうしましょう",
         `Puedo responder tus preguntas, traducir frases de la lección y corregirte. Objetivo de hoy: ${scenario.goal_es}.`);

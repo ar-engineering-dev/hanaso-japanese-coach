@@ -126,3 +126,34 @@ test("adversarial context: follow-up, correction, ambiguity, no invention", asyn
   const r = await c2.answerAsync("¿cuál es la capital de Francia?");
   assert.doesNotMatch(r.es, /Buenos Aires/); assert.notEqual(r.source, "wikipedia");
 });
+
+test("level question is local, never AI fallback; mini assessment flows", async () => {
+  let called = 0;
+  const ai = createAiClient({ provider: "free" },
+    { fetchImpl: async () => { called++; return { ok:true, text: async () => "{roto" }; } });
+  const c = mk(ai);
+  const r = await c.answerAsync("¿cuál es mi nivel de japonés?");
+  assert.equal(called, 0); assert.equal(r.source, "local-level");
+  assert.match(r.es, /nivel estimado/); assert.doesNotMatch(r.es, /bad-reply|inventarme/);
+  assert.match(c.answer("sí").es, /1\/3/);
+  assert.match(c.answer("すしがたべたいです").es, /Correcto/);
+  assert.match(c.answer("きょうはさむいです").es, /Correcto/);
+  assert.match(c.answer("えきはどこですか").es, /3\/3/);
+});
+
+test("free AI retries multiple routes and parses messy replies", async () => {
+  const replies = ["{roto", null,
+    "```json\n{\"ja\":\"はい\",\"kana\":\"はい\",\"respuesta\":\"Claro, seguimos.\",}\n```"];
+  let i = 0; const urls = [];
+  const ai = createAiClient({ provider: "free" }, { fetchImpl: async (url) => {
+    urls.push(String(url)); const body = replies[i++];
+    return body === null ? { ok:false, status:503, text: async () => "" }
+      : { ok:true, status:200, text: async () => body }; } });
+  const r = await ai.ask({ tutor: TUTORS[0], scenario: SCENARIOS[0],
+    history: [], text: "algo raro", state: {} });
+  assert.equal(r.ok, true); assert.equal(r.turn.es, "Claro, seguimos.");
+  assert.equal(urls.length, 3); assert.match(urls[1], /\/openai$/);
+  assert.equal(parseAiTurn(JSON.stringify({ choices:[{message:{content:
+    '{"es":"desde sobre"}'}}] })).es, "desde sobre");
+  assert.equal(parseAiTurn('{"es":"rescatado",}').es, "rescatado");
+});

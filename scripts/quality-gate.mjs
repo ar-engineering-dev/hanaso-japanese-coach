@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import { TUTORS, SCENARIOS } from "../src/core.js";
 import { createCoach } from "../src/coach.js";
+import { createAiClient } from "../src/ai.js";
 import { runFluidBenchmark, REUSE_ADAPTERS } from "../src/quality.js";
 import { pickJapaneseVoice, naturalJapaneseSpeech, dictionaryTranslate } from "../src/speech.js";
 import { AVATAR_MODELS, VISEME_SHAPES } from "../src/avatar3d.js";
@@ -19,7 +20,25 @@ const relevant = makeCoach({ live: { weather: async () => null,
   search: async () => ({ ja:"調べました", kana:"しらべました", title:"Francia",
     es:"Según Wikipedia sobre «Francia»: su capital es París.", source:"wikipedia" }) } });
 const accepted = await relevant.answerAsync("¿cuál es la capital de Francia?");
+// Owner regression: level question must stay local even if free AI is broken,
+// and free AI must recover via another route after bad/failed replies.
+let aiCalls = 0;
+const brokenFree = createAiClient({ provider: "free" }, { fetchImpl: async () => {
+  aiCalls++; return { ok: true, text: async () => "{roto" }; } });
+const levelTurn = await makeCoach({ ai: brokenFree })
+  .answerAsync("¿cuál es mi nivel de japonés?");
+const routeReplies = ["{roto", null, '{"ja":"はい","kana":"はい","es":"Seguimos."}'];
+let routeIdx = 0;
+const recoveringFree = createAiClient({ provider: "free" }, { fetchImpl: async () => {
+  const body = routeReplies[routeIdx++];
+  return body === null ? { ok:false, status:503, text: async () => "" }
+    : { ok:true, status:200, text: async () => body }; } });
+const recovered = await recoveringFree.ask({ tutor: TUTORS[0],
+  scenario: SCENARIOS[4], history: [], text: "algo", state: {} });
 const checks = {
+  levelLocalNoAi: aiCalls === 0 && levelTurn.source === "local-level" &&
+    /nivel estimado/.test(levelTurn.es),
+  freeAiMultiRoute: recovered.ok === true && routeIdx === 3,
   fluid: report.ok,
   voiceNeverSpanish: pickJapaneseVoice([{name:"Español",lang:"es-ES",voiceURI:"es"}]) === null,
   naturalSpeech: !/に ほん/.test(naturalJapaneseSpeech("に ほんごを おしえています")),

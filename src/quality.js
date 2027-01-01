@@ -36,7 +36,7 @@ export const FLUID_BENCHMARK = [
  C("leccion","explícame algo",/Mini-lección/),C("leccion","explícame algo",/Mini-lección/),
  C("correccion","すしを好きです",/すき/),C("memoria","¿cómo me llamo?",/Alberto/),
 ];
-const GENERIC = /Pregunta difícil|難しい質問|なるほど、面白いですね|Cuéntame un detalle más y te ayudo/;
+const GENERIC = /Pregunta difícil|難しい質問|なるほど、面白いですね|Cuéntame un detalle más y te ayudo|bad-reply|IA no disponible/;
 // Adversarial multi-turn sequences: context, ellipsis, correction, topic
 // switch, ambiguity and no-invention. Each sequence runs on a fresh coach.
 const A = (name, turns) => ({ name, turns });
@@ -51,6 +51,10 @@ export const ADVERSARIAL_BENCHMARK = [
  A("repeat-unknown",[["¿qué es la materia oscura?",/inventarme|Cuéntame/],["¿qué es la energía oscura?",/inventarme|Cuéntame/]]),
  A("memory-chain",[["me llamo Alberto",/Alberto/],["mi mujer es japonesa",/japonesa/],["¿cómo me llamo?",/Alberto/],["¿y tú?",/Volviendo|bien/]]),
  A("weather-followup",[["¿qué día va a hacer hoy?",/てんき|tiempo/],["sí",/ventana|sol|lluvia/]]),
+ A("level-question",[["¿cuál es mi nivel de japonés?",/nivel estimado|A0|N5/,/inventarme|IA no disponible|bad-reply/],
+   ["sí",/Mini-evaluación 1\/3/],["すしがたべたいです",/Correcto|2\/3/],
+   ["きょうはさむいです",/Correcto|3\/3/],["えきはどこですか",/3\/3|Nivel estimado/]]),
+ A("level-variants",[["qué nivel tengo",/nivel estimado/],["evalúa mi japonés",/estimación|Mini-evaluación/]]),
 ];
 export function runAdversarialBenchmark(makeCoach) {
   const rows = [];

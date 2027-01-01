@@ -47,7 +47,7 @@ await page.addInitScript(() => { Object.defineProperty(window, "speechSynthesis"
 page.on("pageerror", e => check("no page errors", false, String(e)));
 await page.goto(url);
 check("start screen picker", await page.locator("#startCall").isVisible());
-check("visible cache-bust version", /20270101-live9/.test(await page.locator("#appVersion").textContent()));
+check("visible cache-bust version", /20270101-live10/.test(await page.locator("#appVersion").textContent()));
 check("no topic filter", await page.locator("#scenarios,#topics").count() === 0);
 await page.click("#newProfile");
 await page.fill("#profileName", "Alberto E2E"); await page.click("#renameProfile");
@@ -164,6 +164,18 @@ r = await ask("no, me refería a Osaka");
 check("adversarial correction switches topic", /Osaka/.test(r.es), r.es);
 r = await ask("¿de qué estábamos hablando?");
 check("adversarial recall", /Osaka/.test(r.es), r.es);
+// Regression (owner screenshot live9): level question must be answered
+// locally with an estimate + mini-assessment, never AI bad-reply/offline.
+r = await ask("¿cuál es mi nivel de japonés?");
+check("level question local estimate, no bad-reply",
+  /nivel estimado/.test(r.es) && /mini-evaluación/.test(r.es) &&
+  !/bad-reply|IA no disponible|inventarme/.test(r.es), r.es);
+r = await ask("sí");
+check("level mini-assessment starts", /Mini-evaluación 1\/3/.test(r.es), r.es);
+r = await ask("すしがたべたいです"); r = await ask("きょうはさむいです");
+r = await ask("えきはどこですか");
+check("level mini-assessment completes 3/3",
+  /3\/3/.test(r.es) && /Nivel estimado/.test(r.es), r.es);
 r = await ask("すしを好きです");
 check("correction + big focus word", /が/.test(await page.locator("#fix").textContent()) &&
   await page.locator(".focusWord b").first().isVisible(),

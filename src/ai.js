@@ -55,23 +55,44 @@ export function buildMessages({ tutor, scenario, history = [], text, state = {} 
 // only if it is short prose (never a drill prompt). Invalid -> null.
 export function parseAiTurn(text) {
   if (!text || typeof text !== "string") return null;
-  const m = text.match(/\{[\s\S]*\}/);
-  if (m) {
-    try {
-      const o = JSON.parse(m[0]);
-      if (typeof o.es === "string" && o.es.trim())
-        return { ja: String(o.ja || o.kana || ""), kana: String(o.kana || o.ja || ""),
-          es: o.es.trim(), correction_es: o.correction_es || null,
-          focusWords: Array.isArray(o.focus_words) ? o.focus_words.slice(0,3).map(w => ({
-            ja: String(w.ja || ""), kana: String(w.kana || w.ja || ""), es: String(w.es || "") })) : [] };
-    } catch {}
+  let body = text.replace(/```(?:json)?/gi, "").trim();
+  if (/free limit reached|api key required|rate limit|too many requests|<html/i.test(body)) return null;
+  // Some free gateways wrap the model reply in JSON envelopes.
+  try { const env = JSON.parse(body);
+    const inner = env?.choices?.[0]?.message?.content || env?.response || env?.text || env?.content;
+    if (typeof inner === "string" && inner !== body) body = inner.replace(/```(?:json)?/gi, "").trim();
+    else if (env && typeof env === "object" && (env.es || env.respuesta || env.spanish)) body = JSON.stringify(env);
+  } catch {}
+  const start = body.indexOf("{"), end = body.lastIndexOf("}");
+  if (start >= 0 && end > start) {
+    const raw = body.slice(start, end + 1);
+    for (const candidate of [raw, raw.replace(/,\s*([}\]])/g, "$1"),
+      raw.replace(/[“”]/g, '"').replace(/,\s*([}\]])/g, "$1")]) {
+      try {
+        const o = JSON.parse(candidate);
+        const es = o.es || o.respuesta || o.spanish || o.explanation_es || o.explicacion;
+        if (typeof es === "string" && es.trim())
+          return { ja: String(o.ja || o.japanese || o.kana || ""), kana: String(o.kana || o.ja || o.japanese || ""),
+            es: es.trim(), correction_es: o.correction_es || o.correccion || null,
+            focusWords: Array.isArray(o.focus_words) ? o.focus_words.slice(0,3).map(w => ({
+              ja: String(w.ja || ""), kana: String(w.kana || w.ja || ""), es: String(w.es || "") })) : [] };
+      } catch {}
+    }
+    // Broken JSON: salvage a quoted Spanish field rather than failing.
+    const salvaged = raw.match(/"(?:es|respuesta|spanish)"\s*:\s*"((?:[^"\\]|\\.)*)"/);
+    if (salvaged) { try { const es = JSON.parse(`"${salvaged[1]}"`);
+      if (es.trim()) return { ja:"", kana:"", es:es.trim(), correction_es:null, focusWords:[] }; } catch {} }
     return null;
   }
-  const plain = text.trim();
-  if (plain.includes("{")) return null; // broken JSON is not prose
-  return plain.length >= 2 && plain.length <= 600
-    ? { ja: "", kana: "", es: plain, correction_es: null } : null;
+  const plain = body.replace(/^(?:assistant|tutor|yuki)\s*:\s*/i, "").trim();
+  if (plain.includes("{")) return null;
+  return plain.length >= 2 && plain.length <= 1200
+    ? { ja: "", kana: "", es: plain, correction_es: null, focusWords: [] } : null;
 }
+export const FREE_AI_ROUTES = Object.freeze([
+  { kind: "get", model: "openai" }, { kind: "post", model: "openai" },
+  { kind: "get", model: "mistral" }, { kind: "get", model: "openai-fast" },
+]);
 export function createAiClient(cfg, { fetchImpl = globalThis.fetch, timeoutMs = 20000 } = {}) {
   const c = normalizeAiConfig(cfg);
   return {
@@ -79,19 +100,37 @@ export function createAiClient(cfg, { fetchImpl = globalThis.fetch, timeoutMs = 
     async ask({ tutor, scenario, history, text, state }) {
       if (!aiEnabled(c)) return { ok: false, error: "disabled" };
       if (c.provider === "free") {
-        const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-        try {
-          const prompt = buildMessages({ tutor, scenario, history, text, state })
-            .map(m => `${m.role}: ${m.content}`).join("\n");
-          const res = await fetchImpl(`${c.baseUrl}/${encodeURIComponent(prompt)}?model=${c.model}`,
-            { signal: ctrl.signal });
-          if (!res.ok) return { ok: false, error: `http-${res.status}` };
-          const body = await res.text();
-          if (/free limit reached|api key/i.test(body)) return { ok: false, error: "free-limit" };
-          const turn = parseAiTurn(body);
-          return turn ? { ok: true, turn } : { ok: false, error: "bad-reply" };
-        } catch (e) { return { ok: false, error: e?.name === "AbortError" ? "timeout" : "network" }; }
-        finally { clearTimeout(timer); }
+        const messages = buildMessages({ tutor, scenario, history, text, state });
+        const errors = [];
+        for (let i = 0; i < FREE_AI_ROUTES.length; i++) {
+          const route = FREE_AI_ROUTES[i];
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), Math.min(timeoutMs, 9000));
+          try {
+            // Later routes use a shorter prompt: long prompts are the usual
+            // cause of truncated/non-JSON replies from free gateways.
+            const msgs = i < 2 ? messages : [messages[0],
+              { role: "user", content: `Alumno: ${text}\nResponde solo JSON válido {"ja":"","kana":"","es":"","correction_es":null,"focus_words":[]}` }];
+            let res;
+            if (route.kind === "post") {
+              res = await fetchImpl(`${c.baseUrl}/openai`, { method: "POST", signal: ctrl.signal,
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ model: route.model, messages: msgs }) });
+            } else {
+              const prompt = msgs.map(m => `${m.role}: ${m.content}`).join("\n");
+              res = await fetchImpl(`${c.baseUrl}/${encodeURIComponent(prompt)}?model=${route.model}`,
+                { signal: ctrl.signal });
+            }
+            if (!res.ok) { errors.push(`http-${res.status}`); continue; }
+            const body = await res.text();
+            if (/free limit reached|api key/i.test(body)) { errors.push("free-limit"); continue; }
+            const turn = parseAiTurn(body);
+            if (turn) return { ok: true, turn, route: `${route.kind}:${route.model}` };
+            errors.push("bad-reply");
+          } catch (e) { errors.push(e?.name === "AbortError" ? "timeout" : "network"); }
+          finally { clearTimeout(timer); }
+        }
+        return { ok: false, error: errors.at(-1) || "network", errors };
       }
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), timeoutMs);

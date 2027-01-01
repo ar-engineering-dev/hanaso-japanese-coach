@@ -1,6 +1,8 @@
 {
   "ok": true,
   "checks": {
+    "levelLocalNoAi": true,
+    "freeAiMultiRoute": true,
     "fluid": true,
     "voiceNeverSpanish": true,
     "naturalSpeech": true,
@@ -23,8 +25,8 @@
     "corrections": 4,
     "failures": [],
     "adversarial": {
-      "turns": 22,
-      "passed": 22,
+      "turns": 29,
+      "passed": 29,
       "ok": true,
       "failures": []
     },

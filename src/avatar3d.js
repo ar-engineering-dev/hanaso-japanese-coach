@@ -4,9 +4,9 @@
 // Lip-sync drives each model's Oculus viseme morph targets per kana vowel;
 // ARKit morphs handle blink/brow. Different geometry, face, hair and
 // clothing per tutor — not one model recoloured.
-import * as THREE from "../vendor/three.module.min.js?v=20270101-live9";
-import { GLTFLoader } from "../vendor/GLTFLoader.js?v=20270101-live9";
-import { MeshoptDecoder } from "../vendor/MeshoptDecoder.js?v=20270101-live9";
+import * as THREE from "../vendor/three.module.min.js?v=20270101-live10";
+import { GLTFLoader } from "../vendor/GLTFLoader.js?v=20270101-live10";
+import { MeshoptDecoder } from "../vendor/MeshoptDecoder.js?v=20270101-live10";
 
 // Mouth shape per vowel viseme: [openness, width, roundness] (contract/tests)
 export const VISEME_SHAPES = {
@@ -32,7 +32,7 @@ export const AVATAR_MODELS = {
 
 export function createAvatar3D(canvas, tutorId = "yuki") {
   const modelFile = AVATAR_MODELS[tutorId] || AVATAR_MODELS.yuki;
-  const modelUrl = new URL(`../assets/${modelFile}?v=20270101-live9`, import.meta.url).href;
+  const modelUrl = new URL(`../assets/${modelFile}?v=20270101-live10`, import.meta.url).href;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
