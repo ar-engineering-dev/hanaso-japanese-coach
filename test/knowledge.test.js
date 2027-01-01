@@ -1,0 +1,75 @@
+import test from "node:test"; import assert from "node:assert/strict";
+import fs from "node:fs";
+import { TUTORS, SCENARIOS } from "../src/core.js";
+import { createCoach } from "../src/coach.js";
+import { KNOWLEDGE_STATS, japaneseNumber, GENERATED } from "../src/knowledge.js";
+const phrases = JSON.parse(fs.readFileSync(new URL("../data/sample.json", import.meta.url)));
+const mk = () => createCoach({ phrases, tutor: TUTORS[0], scenario: SCENARIOS[0] });
+
+test("knowledge scale: thousands of phrases, hundreds of words/verbs", () => {
+  assert.ok(KNOWLEDGE_STATS.words >= 700, KNOWLEDGE_STATS);
+  assert.ok(KNOWLEDGE_STATS.verbs >= 70);
+  assert.ok(KNOWLEDGE_STATS.phrases >= 5000);
+  assert.ok(KNOWLEDGE_STATS.grammar >= 30);
+  assert.equal(GENERATED.length, KNOWLEDGE_STATS.phrases);
+  assert.equal(japaneseNumber(25), "にじゅうご");
+  assert.equal(japaneseNumber(2027), "にせんにじゅうなな");
+});
+
+test("diverse inputs far beyond hola", () => {
+  const c = mk();
+  const cases = [
+    ["¿cómo se dice dinosaurio en japonés?", /きょうりゅう/],
+    ["¿cómo se dice ordenador en japonés?", /パソコン/],
+    ["quiero comer sushi", /すしを たべたいです/],
+    ["quiero un ordenador", /パソコンが ほしいです/],
+    ["me encanta el chocolate", /だいすき/],
+    ["prefiero el tren al coche", /より/],
+    ["¿dónde está la farmacia?", /やっきょくは どこですか/],
+    ["me duele la espalda", /せなかが いたいです/],
+    ["vocabulario de tecnologia", /Vocabulario de trabajo/],
+    ["explícame el pasado", /ました/],
+    ["gramatica de particulas", /は tema/],
+    ["conjuga comer", /たべました/],
+    ["¿cómo se dice 42 en japonés?", /よんじゅうに/],
+    ["¿qué opinas de la inteligencia artificial?", /人工知能|IA/],
+    ["ayer fui a la playa", /うみべに いきました/],
+    ["mañana voy a Tokio", /とうきょうに いきます/],
+    ["creo que el japonés es bonito", /と おもいます/],
+    ["cuéntame un chiste", /🍣|⛰️|🚄|😴|🐱|🍜|☕|🗻|😄|🍲/],
+    ["dato curioso", /Japón|shinkansen|Fuji|cerezos|konbini|Onsen|Tokio|escrituras|mascotas|máquinas/],
+    ["pregúntame algo", /\?/],
+    ["casa grande", /おおきい いえ/],
+    ["tengo un gato", /ねこが います/],
+    ["puedo nadar", /およぐことが できます/],
+    ["ejemplo con tren", /でんしゃ/],
+    ["¿qué significa きょうりゅう?", /dinosaurio/],
+  ];
+  for (const [input, re] of cases) {
+    const r = c.answer(input);
+    assert.match(r.es + " " + r.kana, re, `${input} -> ${r.es}`);
+    assert.ok(r.answered, input);
+  }
+  // quiz round-trip
+  assert.match(c.answer("quiz").es, /Quiz/);
+  const w = c.state.quiz; assert.ok(w);
+  assert.match(c.answer(w.kana).es, /Correcto/);
+  // factual unknown still admitted, never invented
+  assert.match(c.answer("¿cuál es la capital de Francia?").es, /no quiero inventarme/);
+  // corrections beyond the old handful
+  assert.ok(c.answer("ねこがあります").correction_es);
+  assert.ok(c.answer("watashi ha Alberto desu").correction_es);
+});
+
+test("naturalness audit: semantic frames, registers, folded keys", () => {
+  const { GENERATED: G } = { GENERATED };
+  assert.ok(!G.some(p => /Quiero (hoy|rojo|ayer)/.test(p.es)));
+  assert.ok(!G.some(p => /dormir (sushi|cafe)/.test(p.es)));
+  assert.ok(G.some(p => p.kana.includes("おいしいね"))); // casual ね
+  const c = mk();
+  assert.match(c.answer("¿cómo se dice piña en japonés?").kana, /パイナップル/);
+  assert.match(c.answer("¿cómo se dice baño en japonés?").kana, /トイレ/);
+  assert.match(c.answer("explícame el casual").es, /タメ口|ね/);
+  assert.match(c.answer("gramatica keigo2").es, /sonkeigo|いらっしゃる/);
+  assert.match(c.answer("quiero comer sushi").es, /Casual/);
+});

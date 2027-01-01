@@ -295,17 +295,17 @@ export function matchConversation({ raw, q, state, tutor, now }) {
     return t("誕生日は秘密です", "たんじょうびは ひみつです",
       "Mi cumpleaños también es secreto. «Cumpleaños» = たんじょうび (tanjōbi).");
   if (/que te gusta(?! comer)|tus gustos|tu hobby|tus aficiones|que haces en tu tiempo libre/.test(q))
-    return t("趣味はたくさんあります", "しゅみは たくさん あります",
+    return t("趣味は読書です", "しゅみは どくしょです",
       `Me gusta ${hobby}, y también ${fav}. ¿Y a ti qué te gusta?`, { pending: "likes" });
   if (/comida favorita|que te gusta comer|plato favorito/.test(q))
-    return t("好きな食べ物", "すきな たべもの",
+    return t("好きな食べ物は寿司です", "すきな たべものは すしです",
       `Mi comida favorita es ${fav}. ¿Cuál es la tuya?`, { pending: "likes" });
   if (/color favorito/.test(q))
     return t("青が好きです", "あおが すきです", "Mi color favorito es el azul: あお. ¿Y el tuyo?");
   if (/animal favorito|te gustan los (gatos|perros|animales)/.test(q))
     return t("猫が好きです", "ねこが すきです", "Me gustan los gatos: ねこ. ¿Tienes mascota?");
   if (/tienes (hijos|familia|hermanos|mascota|perro|gato)/.test(q))
-    return t("家族がいます", "かぞくが います",
+    return t("日本に家族がいます", "にほんに かぞくが います",
       "Mi familia está en Japón; hablamos mucho. ¿Y tu familia, es grande o pequeña?");
   if (/estas casad|tienes (novio|novia|pareja|marido|mujer)/.test(q))
     return t("秘密です", "ひみつです", "Eso es secreto, je. Mejor hablemos de ti: ¿estás casado/a?");
@@ -317,7 +317,7 @@ export function matchConversation({ raw, q, state, tutor, now }) {
     return t("スペイン語を少し話します", "スペインごを すこし はなします",
       "Hablo un poco de español para corregirte, y japonés nativo. «Idioma» = ことば (kotoba).");
   if (/eres (un )?(robot|ia|inteligencia artificial|humana|humano|real|virtual)/.test(q))
-    return t("バーチャルの先生です", "バーチャルの せんせいです",
+    return t("アプリの先生です", "アプリの せんせいです",
       "Soy una tutora virtual de esta app, no una persona real. Pero la práctica sí es real.");
   if (/que (estas haciendo|haces ahora|haces)/.test(q))
     return t("あなたと話しています", "あなたと はなしています",
@@ -358,7 +358,7 @@ export function matchConversation({ raw, q, state, tutor, now }) {
     return t("京都がおすすめです", "きょうとが おすすめです",
       "Te recomiendo Kioto por los templos y Tokio por la energía. おすすめ (osusume) = recomendación. ¿Prefieres ciudad o naturaleza?");
   if (/que tiempo hace|como esta el tiempo|va a llover|hace frio en japon/.test(q))
-    return t("天気は分かりません", "てんきは わかりません",
+    return t("今日の天気は分かりません", "きょうの てんきは わかりません",
       "Sin conexión no tengo el tiempo en directo, no te lo invento. Frases: hace sol はれ, llueve あめ, hace frío さむい. ¿Qué tiempo hace donde estás?",
       { pending: "weather" });
 
@@ -419,7 +419,7 @@ export function matchConversation({ raw, q, state, tutor, now }) {
     [/こんばんは|konbanwa/, "こんばんは", "こんばんは", "Buenas noches (al llegar). こんばんは (konbanwa)."],
     [/おやすみ|oyasumi/, "おやすみなさい", "おやすみなさい", "Buenas noches (al irse a dormir). おやすみなさい (oyasuminasai)."],
     [/元気ですか|genki desu ka/, "元気です、ありがとう", "げんきです、ありがとう", "Estoy bien, gracias. ¿Y tú?"],
-    [/名前は何|なまえは|namae wa|onamae/, "名前です", "なまえです", `Me llamo ${tutor.name}. なまえ (namae) = nombre. ¿Y tú?`],
+    [/名前は何|なまえは|namae wa|onamae/, "私は先生です", "わたしは せんせいです", `Me llamo ${tutor.name}. なまえ (namae) = nombre. ¿Y tú?`],
     [/どこから|doko kara/, "京都から来ました", "きょうとから きました", "Soy de Kioto. ¿De dónde eres tú?"],
     [/何が好き|なにがすき|nani ga suki/, "食べ物が好きです", "たべものが すきです", `Me gusta ${fav}. ¿Y a ti?`],
     [/すみません|sumimasen/, "はい、何ですか", "はい、なんですか", "Sí, dime. すみません sirve para «perdón» y para llamar la atención."],
@@ -455,7 +455,7 @@ export function matchConversation({ raw, q, state, tutor, now }) {
   // --- follow-ups: yes/no, reciprocal, pending question ----------------------
   if (/^(y tu|y usted|y a ti|tu tambien)$/.test(q)) {
     if (state.topic === "comida") return t("私も好きです", "わたしも すきです", `A mí me gusta ${fav}.`);
-    if (state.topic === "aficiones") return t("私の趣味", "わたしの しゅみ", `A mí me gusta ${hobby}.`);
+    if (state.topic === "aficiones") return t("私の趣味は読書です", "わたしの しゅみは どくしょです", `A mí me gusta ${hobby}.`);
     return t("私は元気です", "わたしは げんきです", "Yo estoy bien, gracias. ¿Seguimos con este tema u otro?");
   }
   if (/^(yo tambien|a mi tambien|igual|lo mismo)$/.test(q))
@@ -475,7 +475,7 @@ export function matchConversation({ raw, q, state, tutor, now }) {
     if (p?.startsWith("yesno")) return t("そうですか", "そうですか", "Vale, entendido. Sin problema: cambiamos de tema si quieres.");
     return t("そうですか", "そうですか", "Vale. ¿Prefieres otro tema? Di «otro tema».");
   }
-  if (state.pending && q.length <= 60 && !/^(que|como|donde|cuando|por que|quien|cuanto|cual)\b/.test(q)) {
+  if (state.pending && !["quiz","free_answer"].includes(state.pending) && q.length <= 60 && !/^(que|como|donde|cuando|por que|quien|cuanto|cual)\b/.test(q)) {
     const p = state.pending; state.pending = null;
     const heard = (raw || "").trim().replace(/[¿?¡!.]/g, "");
     if (p === "job") { state.job = q;

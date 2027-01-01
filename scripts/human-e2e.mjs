@@ -113,6 +113,16 @@ r = await ask("¿cuál es la capital de Francia?");
 check("unknown admitted, not invented", /no quiero inventarme/.test(r.es), r.es);
 r = await ask("Hoy he pensado en agujeros negros y café");
 check("free any-topic conversation", /agujeros negros/.test(r.es), r.es);
+for (const [input, re, name] of [
+  ["quiero comer sushi", /たべたい/, "compose want-to-eat"],
+  ["¿cómo se dice dinosaurio en japonés?", /きょうりゅう/, "lexicon dinosaur"],
+  ["vocabulario de tecnologia", /Vocabulario/, "vocab category"],
+  ["explícame el pasado", /ました/, "grammar past"],
+  ["¿qué opinas de la inteligencia artificial?", /IA|人工知能/, "opinion AI"],
+  ["ayer fui a la playa", /いきました/, "past narrative"],
+  ["cuéntame un chiste", /🍣|⛰️|🚄|😴|🐱|🍜|☕|🗻|😄|🍲/, "joke"],
+  ["me duele la espalda", /せなか/, "body pain"],
+]) { r = await ask(input); check("diverse: " + name, re.test(r.es + " " + r.kana), r.es); }
 r = await ask("すしを好きです");
 check("correction + big focus word", /が/.test(await page.locator("#fix").textContent()) &&
   await page.locator(".focusWord b").first().isVisible(),
@@ -159,7 +169,7 @@ await page.waitForTimeout(200);
 const fix = await page.locator("#fix").textContent();
 check("translate ES->JA via lesson", /ありがとうございます/.test(fix) && /lección/.test(fix), fix);
 await page.fill("#text", "quiero un cohete"); await page.click("#translate");
-await page.waitForFunction(() => document.querySelector("#fix")?.textContent?.includes("Sin ruta gratuita"), null, { timeout: 20000 }).catch(() => {});
+await page.waitForTimeout(200);
 check("untranslatable admitted, not invented",
   /Sin ruta gratuita/.test(await page.locator("#fix").textContent()));
 

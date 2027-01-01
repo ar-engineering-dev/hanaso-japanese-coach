@@ -16,8 +16,10 @@ Spanish. Built only from existing open data/models — nothing invented.
   Translation fallback: lesson dictionary → on-device browser Translator
   API → optional local LibreTranslate endpoint. See `docs/speech.md`.
 - TTS: Kokoro-82M via sherpa-onnx (Apache-2.0); speechSynthesis fallback.
-- Conversation: Qwen3 small via llama.cpp (Apache-2.0/MIT), constrained by
-  curriculum retrieval; deterministic phrase engine fallback offline.
+- Conversation: optional OpenAI-compatible AI (Ollama/custom) with offline
+  fallback: 792-word lexicon, 78 verbs, 36 grammar lessons and ~6,900
+  compositional phrases/intents (free conversation, corrections, jokes,
+  quiz, opinions) in `src/knowledge.js`.
 - Avatar: Three.js WebView, distinct MIT 3D model per tutor, JA visemes
   from kana vowels a/i/u/e/o. Semirealistic 3D, not photorealistic.
 - Data: JMdict-ES (CC BY-SA 4.0), OpenJLPT (CC BY-SA 4.0), Tatoeba ES–JA
@@ -77,3 +79,6 @@ and repeats remembered errors until mastered. Multiple personal profiles each
 store progress, facts, errors, conversations, tutor and voice settings locally
 in the browser; export/import JSON for backup or moving devices. Future sync
 can store the same versioned profile document in the user's own account/Drive.
+
+Natural-Japanese sources/audit: `docs/sources-natural-japanese.md`
+(Tatoeba, JMdict/EDRDG, NHK Easy Japanese).

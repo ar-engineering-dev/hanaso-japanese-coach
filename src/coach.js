@@ -6,6 +6,7 @@
 import { findPhrase, scenarioTurn, shadowScore } from "./core.js";
 import { PHRASEBOOK, WORDS, matchConversation } from "./conversation.js";
 import { detectCorrection, engage, estimateLevel, focusWords, levelLabel } from "./adaptive.js";
+import { lookupWord, REVERSE_INDEX, matchKnowledge, compose, japaneseNumber } from "./knowledge.js";
 
 const fold = s => (s || "").toLowerCase().normalize("NFD")
   .replace(/[\u0300-\u036f]/g, "").replace(/[¿?¡!.,;:]/g, " ").replace(/\s+/g, " ").trim();
@@ -116,7 +117,7 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
     if (/que dia es|que fecha|dia de hoy/.test(q)) {
       const d = now();
       const es = d.toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" });
-      return turn("今日です", "きょうです", `Hoy es ${es}.`);
+      return turn("今日はいい日ですね", "きょうは いい ひですね", `Hoy es ${es}.`);
     }
     if (/repite|otra vez|de nuevo/.test(q) && state.last)
       return turn(state.last.ja, state.last.kana, `Repito: ${state.last.es}`);
@@ -130,6 +131,12 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
     // "How do you say X in Japanese?" / "What does X mean?"
     m = q.match(/como se dice (.+?)(?: en japones)?$/);
     if (m) {
+      if (/^\d{1,5}$/.test(m[1])) return turn(japaneseNumber(m[1]), japaneseNumber(m[1]),
+        `${m[1]} en japonés: ${japaneseNumber(m[1])}.`);
+      const lex = lookupWord(m[1]);
+      if (lex) return turn(lex.kana, lex.kana, `«${lex.es}» se dice ${lex.kana} (${lex.cat}). Ejemplo: ${lex.kana}が すきです.`);
+      const composed = compose(m[1]);
+      if (composed) return turn(composed.ja, composed.kana, composed.es);
       const word = WORDS[m[1]] || WORDS[Object.keys(WORDS).find(k => fold(k) === m[1])];
       if (word) return turn(word, word, `«${m[1]}» se dice ${word}.`);
       const pb = PHRASEBOOK.find(x => fold(x.es) === m[1]) ||
@@ -140,12 +147,14 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
       const v = p?.vocab?.find(v => fold(v.es) === fold(m[1]));
       if (v) return turn(v.ja, v.ja, `«${m[1]}» se dice ${v.ja}.`);
       if (p) return turn(p.ja, p.kana, `«${p.es}» se dice ${p.kana}. Repítelo conmigo.`);
-      return turn("まだ習っていません", "まだ ならっていません",
+      return turn("その言葉はまだ知りません", "その ことばは まだ しりません",
         `«${m[1]}» no está en mi fraseario todavía; no te lo invento. Prueba con comida, viaje, familia… o activa un backend IA en ajustes.`,
         { answered: false });
     }
     m = heard.match(/qu[eé] significa\s+(.+?)[?¿]*$/i);
     if (m) {
+      const rev = REVERSE_INDEX.get(m[1].trim());
+      if (rev) return turn(rev.kana, rev.kana, `${rev.kana} significa «${rev.es}» (${rev.cat}).`);
       const w = Object.entries(WORDS).find(([, v]) => v === m[1].trim());
       if (w) return turn(w[1], w[1], `${w[1]} significa «${w[0]}».`);
       const p = phrases.find(x => x.kana === m[1].trim() || x.ja === m[1].trim()) ||
@@ -162,12 +171,21 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
       `«${known.es}» en japonés es ${known.kana}.`);
 
     if (/^(que|como|donde|cuando|por que|quien|cuanto|cual)\b/.test(q)) state.pending = null;
+    if (/^(vocabulario|palabras|gramatica|explicame|conjuga|quiz|examiname|preguntame|dato curioso|cuentame un chiste|ejemplo con)/.test(q)) {
+      const k = matchKnowledge({ raw: heard, q, state, tutor });
+      if (k) return turn(k.ja, k.kana, k.es, { answered: k.answered !== false, pending: k.pending });
+    }
+    const composed = compose(q);
+    if (composed) return turn(composed.ja, composed.kana, composed.es);
     // Broad conversation: topics, feelings, family, work, Japan, learning…
     const conv = matchConversation({ raw: heard, q, state, tutor, now });
     if (conv) return turn(conv.ja, conv.kana, conv.es,
       { answered: conv.answered !== false, pending: conv.pending,
         topic: conv.topic, slow: conv.slow, fast: conv.fast });
 
+    const know = matchKnowledge({ raw: heard, q, state, tutor });
+    if (know) return turn(know.ja, know.kana, know.es,
+      { answered: know.answered !== false, pending: know.pending });
     const knownPb = PHRASEBOOK.find(x => fold(x.es) === q);
     if (knownPb) return turn(knownPb.ja, knownPb.kana,
       `«${knownPb.es}» en japonés es ${knownPb.kana}.`);
