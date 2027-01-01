@@ -47,7 +47,7 @@ await page.addInitScript(() => { Object.defineProperty(window, "speechSynthesis"
 page.on("pageerror", e => check("no page errors", false, String(e)));
 await page.goto(url);
 check("start screen picker", await page.locator("#startCall").isVisible());
-check("visible cache-bust version", /20270101-live13/.test(await page.locator("#appVersion").textContent()));
+check("visible cache-bust version", /20270101-live14/.test(await page.locator("#appVersion").textContent()));
 check("no topic filter", await page.locator("#scenarios,#topics").count() === 0);
 await page.click("#newProfile");
 await page.fill("#profileName", "Alberto E2E"); await page.click("#renameProfile");
@@ -206,6 +206,19 @@ check("caption labels visible", await page.evaluate(() =>
   /hiragana/.test(document.body.textContent) &&
   /Traducción exacta/.test(document.body.textContent) &&
   /Explicación/.test(document.body.textContent)));
+// Regression (owner screenshot live13): language ability is local,
+ // never generic fallback or an offline banner.
+r = await ask("sabes hablar en japonés");
+check("language ability local, no offline banner",
+  r.ja === "はい、日本語が話せます" &&
+  r.kana === "はい、にほんごが はなせます" &&
+  r.es === "Sí, sé hablar japonés." &&
+  /tutor de japonés/.test(r.explanation) &&
+  !/Es cierto|Respuesta offline|bad-reply|IA gratuita no respondió/.test(r.text),
+  `${r.ja} | ${r.es}`);
+r = await ask("demuéstralo");
+check("language demo follow-up keeps context",
+  /hablemos en japonés/i.test(r.es + r.explanation), r.es);
 r = await ask("すしを好きです");
 check("correction + big focus word", /が/.test(await page.locator("#fix").textContent()) &&
   await page.locator(".focusWord b").first().isVisible(),

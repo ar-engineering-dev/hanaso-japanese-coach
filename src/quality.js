@@ -1,6 +1,6 @@
 // Approval-cycle benchmark: fluid interaction, not three canned phrases.
 // A release fails here before a human ever has to test it.
-import { validateAlignment } from "./alignment.js?v=20270101-live13";
+import { validateAlignment } from "./alignment.js?v=20270101-live14";
 export const QUALITY_THRESHOLDS = Object.freeze({
   minTurns: 60, minTopics: 12, minPassRate: 0.95, maxFallbackRate: 0.05,
   minUniqueJapaneseRate: 0.75, maxConsecutiveRepeats: 0,
@@ -58,6 +58,8 @@ export const SEMANTIC_BENCHMARK = [
    "Te explicaré cómo conseguir más puntos.", /15 XP/),
  S("¿cuál es mi nivel de japonés?", "レベルを調べましょう",
    "れべるを しらべましょう", "Vamos a comprobar tu nivel.", /nivel estimado/),
+ S("sabes hablar en japonés", "はい、日本語が話せます",
+   "はい、にほんごが はなせます", "Sí, sé hablar japonés.", /tutor de japonés|kanji e hiragana/),
  S("quiero comer sushi", "寿司が食べたいです", "すしを たべたいです",
    "Quiero comer sushi.", /sushi|すし/),
 ];
@@ -80,7 +82,7 @@ export function runSemanticBenchmark(makeCoach) {
 const alignedOk = r => !!r.alignment?.ok && r.alignment.method !== "fallback-safe" &&
   validateAlignment(r).ok && r.es === r.es_exact && !!r.spoken_ja &&
   !/[一-龯ァ-ヶ]/.test(r.kana || "");
-const GENERIC = /Pregunta difícil|難しい質問|なるほど、面白いですね|Cuéntame un detalle más y te ayudo|bad-reply|IA no disponible|\*\*/;
+const GENERIC = /Pregunta difícil|難しい質問|なるほど、面白いですね|Cuéntame un detalle más y te ayudo|bad-reply|IA no disponible|Respuesta offline|offline-fallback|\*\*/;
 // Adversarial multi-turn sequences: context, ellipsis, correction, topic
 // switch, ambiguity and no-invention. Each sequence runs on a fresh coach.
 const A = (name, turns) => ({ name, turns });
@@ -99,6 +101,12 @@ export const ADVERSARIAL_BENCHMARK = [
    ["sí",/Mini-evaluación 1\/3/],["すしがたべたいです",/Correcto|2\/3/],
    ["きょうはさむいです",/Correcto|3\/3/],["えきはどこですか",/3\/3|Nivel estimado/]]),
  A("level-variants",[["qué nivel tengo",/nivel estimado/],["evalúa mi japonés",/estimación|Mini-evaluación/]]),
+ A("language-ability",[["sabes hablar en japonés",/sé hablar japonés|tutor de japonés/,/Es cierto|Respuesta offline|bad-reply/],
+   ["demuéstralo",/hablemos en japonés|repite/],["¿y en español?",/explico en español|entiendo en español/],
+   ["¿qué idiomas hablas?",/japonés y español/]]),
+ A("language-variants",[["¿hablas japonés?",/sé hablar japonés/],
+   ["¿entiendes español?",/entiendo español/],["háblame en japonés",/[Hh]ablemos en japonés/],
+   ["no sé hablar japonés",/No pasa nada|practiquemos/]]),
  A("points-question",[["¿cómo consigo más puntos?",/2 XP.*15 XP|15 XP/,/\*\*|inventarme|aprendiendo a medir|superpoderes/],
    ["¿cuántos XP tengo?",/XP en tu perfil/,/\*\*/],["¿para qué sirven los puntos?",/Así se ganan|suma 2 XP/,/\*\*/]]),
 ];

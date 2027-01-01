@@ -4,7 +4,7 @@
 // lives only in the user's browser storage and is sent only to the endpoint
 // the user configured. Every failure falls back to the offline coach.
 import { alignTurn, naturalJapanese, stripMarkdown, toHiragana, validateAlignment }
-  from "./alignment.js?v=20270101-live13";
+  from "./alignment.js?v=20270101-live14";
 export const AI_PRESETS = {
   off: { label: "Sin IA (offline)", baseUrl: "", model: "" },
   free: { label: "IA gratuita sin clave (con fallback)", baseUrl: "https://text.pollinations.ai", model: "openai" },
@@ -39,6 +39,9 @@ export function buildMessages({ tutor, scenario, history = [], text, state = {} 
     state.city && `vive/es de ${state.city}`, state.job && `trabaja de ${state.job}`,
     state.likes && `le gusta ${state.likes}`].filter(Boolean).join("; ");
   const errors = (state.errors || []).slice(-5).map(e => e.right).join("; ");
+  const context = [state.context?.input && `tema actual: ${state.context.input}`,
+    state.pending && `pendiente: ${state.pending}`,
+    state.topic && `tema: ${state.topic}`].filter(Boolean).join("; ");
   return [
     { role: "system", content:
       `Eres ${tutor.name}, tutor/a de japonés en videollamada. Conversación libre de cualquier tema, sin filtro ni lección obligatoria. ` +
@@ -46,6 +49,7 @@ export function buildMessages({ tutor, scenario, history = [], text, state = {} 
       `Responde a lo dicho, corrige errores con cariño, haz una pregunta para seguir y de vez en cuando una broma breve. ` +
       (facts ? `Datos del alumno: ${facts}. ` : "") +
       (errors ? `Errores a reiterar con naturalidad: ${errors}. ` : "") +
+      (context ? `Contexto de la conversación: ${context}. Responde siguiendo ese hilo, sin cambiar de tema. ` : "") +
       `Responde SOLO JSON: {"ja_simple":"UNA frase japonesa simple en ortografía natural, con kanji donde un nativo los usa",` +
       `"kana_hiragana":"lectura completa en hiragana de exactamente esa frase, con espacios",` +
       `"es_exact":"traducción española EXACTA de exactamente esa frase, sin explicación ni pregunta extra",` +
@@ -64,6 +68,14 @@ export { stripMarkdown };
 // shape (short ja + long explanatory es) and plain text are rejected so the
 // caller tries another route or falls back offline (owner regression:
 // 調べたいですね shown next to an unrelated long Spanish paragraph).
+const extractField = (body, keys) => {
+  for (const key of keys) {
+    const m = body.match(new RegExp(`["']?${key}["']?\\s*[:=]\\s*"((?:\\\\.|[^"\\\\])*)"`)) ||
+      body.match(new RegExp(`["']?${key}["']?\\s*[:=]\\s*'([^']*)'`));
+    if (m) { try { return JSON.parse(`"${m[1]}"`); } catch { return m[1]; } }
+  }
+  return "";
+};
 export function parseAiTurn(text) {
   if (!text || typeof text !== "string") return null;
   let body = text.replace(/```(?:json)?/gi, "").trim();
@@ -82,9 +94,14 @@ export function parseAiTurn(text) {
     try {
       const o = JSON.parse(candidate);
       const ja = naturalJapanese(o.ja_simple || o.ja || o.japanese || "");
-      const kana = toHiragana(o.kana_hiragana || o.kana || "");
+      let kana = toHiragana(o.kana_hiragana || o.kana || "");
+      if (!kana && ja && !/[一-龯]/.test(ja)) kana = toHiragana(ja);
       const explanation = stripMarkdown(o.explanation_es || o.explicacion || "");
       let exact = stripMarkdown(o.es_exact || o.translation_es || o.traduccion_exacta || "");
+      if (!exact && ja && kana && (explanation || !o.es)) {
+        const derived = alignTurn({ ja, kana, explanation_es: explanation });
+        if (derived.alignment.method !== "fallback-safe") exact = derived.es_exact;
+      }
       if (!exact && !explanation) {
         // Legacy es is only acceptable when it already is the exact
         // translation of the Japanese sentence, never as an explanation.
@@ -104,11 +121,32 @@ export function parseAiTurn(text) {
           es: String(w.es || "") })) : [] };
     } catch {}
   }
+  // Salvage malformed JSON (unescaped quotes/newlines are the usual free
+  // gateway failure): pull the aligned fields out by key and validate
+  // exactly as strictly as a clean reply.
+  const ja = naturalJapanese(extractField(body, ["ja_simple", "ja", "japanese"]));
+  let kana = toHiragana(extractField(body, ["kana_hiragana", "kana"]));
+  if (!kana && ja && !/[一-龯]/.test(ja)) kana = toHiragana(ja);
+  let exact = stripMarkdown(extractField(body,
+    ["es_exact", "translation_es", "traduccion_exacta"]));
+  const explanation = stripMarkdown(extractField(body, ["explanation_es", "explicacion"]));
+  if (!exact && ja && kana && explanation) {
+    const derived = alignTurn({ ja, kana, explanation_es: explanation });
+    if (derived.alignment.method !== "fallback-safe") exact = derived.es_exact;
+  }
+  if (ja && kana && exact) {
+    const aligned = alignTurn({ ja, kana, es_exact: exact,
+      explanation_es: explanation || exact, spoken_ja: ja });
+    if (aligned.alignment.ok && aligned.alignment.method === "explicit" &&
+        validateAlignment(aligned).ok)
+      return { ...aligned, correction_es: null, focusWords: [] };
+  }
   return null;
 }
 export const FREE_AI_ROUTES = Object.freeze([
   { kind: "get", model: "openai" }, { kind: "post", model: "openai" },
-  { kind: "get", model: "mistral" }, { kind: "get", model: "openai-fast" },
+  { kind: "get", model: "mistral" }, { kind: "post", model: "mistral" },
+  { kind: "get", model: "openai-fast" }, { kind: "post", model: "openai-fast" },
 ]);
 export function createAiClient(cfg, { fetchImpl = globalThis.fetch, timeoutMs = 20000 } = {}) {
   const c = normalizeAiConfig(cfg);
@@ -122,11 +160,12 @@ export function createAiClient(cfg, { fetchImpl = globalThis.fetch, timeoutMs = 
         for (let i = 0; i < FREE_AI_ROUTES.length; i++) {
           const route = FREE_AI_ROUTES[i];
           const ctrl = new AbortController();
-          const timer = setTimeout(() => ctrl.abort(), Math.min(timeoutMs, 9000));
+          const timer = setTimeout(() => ctrl.abort(), Math.min(timeoutMs, 8000));
           try {
             // Later routes use a shorter prompt: long prompts are the usual
             // cause of truncated/non-JSON replies from free gateways.
             const msgs = i < 2 ? messages : [messages[0],
+              ...(history || []).slice(-6),
               { role: "user", content: `Alumno: ${text}\nResponde solo JSON válido {"ja_simple":"frase japonesa simple con kanji natural","kana_hiragana":"lectura hiragana exacta","es_exact":"traducción española exacta de esa frase","explanation_es":"detalle separado","correction_es":null,"focus_words":[]}` }];
             let res;
             if (route.kind === "post") {

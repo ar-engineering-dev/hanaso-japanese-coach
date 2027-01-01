@@ -51,7 +51,20 @@ const pointsTurn = await makeCoach({ profile: { xp: 40, turns: 3, levelScore: 10
   ai: { enabled: true, config: { provider: "free" },
     ask: async () => { pointsAiCalls++; return { ok: false, error: "bad-reply" }; } } })
   .answerAsync("¿cómo consigo más puntos?");
+let abilityAiCalls = 0;
+const abilityTurn = await makeCoach({ ai: { enabled: true,
+    config: { provider: "free" },
+    ask: async () => { abilityAiCalls++; return { ok: false, error: "bad-reply" }; } } })
+  .answerAsync("sabes hablar en japonés");
+const salvagedAi = parseAiTurn("{ja_simple: 'はい、日本語が話せます', kana_hiragana: 'はい、にほんごが はなせます', es_exact: 'Sí, sé hablar japonés.', explanation_es: 'Claro, practiquemos.'}");
+const indexHtml = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const checks = {
+  abilityLocalNoAi: abilityAiCalls === 0 && abilityTurn.source === "local-language" &&
+    abilityTurn.es === "Sí, sé hablar japonés." &&
+    /tutor de japonés/.test(abilityTurn.explanation_es) &&
+    !/Es cierto|Respuesta offline|bad-reply/.test(abilityTurn.es + abilityTurn.explanation_es),
+  aiSalvageMalformed: salvagedAi?.es === "Sí, sé hablar japonés." && salvagedAi.alignment.ok,
+  noOfflineBanner: !/Respuesta offline \(la IA gratuita/.test(indexHtml),
   pointsLocalNoAi: pointsAiCalls === 0 && pointsTurn.source === "local-points" &&
     pointsTurn.es === "Te explicaré cómo conseguir más puntos." &&
     /40 XP/.test(pointsTurn.explanation_es) && /15 XP/.test(pointsTurn.explanation_es) &&

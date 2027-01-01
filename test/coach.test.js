@@ -54,3 +54,19 @@ test("points question is local, explains real XP, no markdown", async () => {
   assert.doesNotMatch(text(r), /\*\*|aprendiendo a medir|superpoderes/);
   assert.match(text(c.answer("¿cuántos XP tengo?")), /42 XP/);
 });
+
+test("language ability is local with context follow-up (live13 regression)", async () => {
+  let calls = 0;
+  const c = createCoach({ phrases, tutor: TUTORS[2], scenario: SCENARIOS[0],
+    ai: { enabled: true, config: { provider: "free" },
+      ask: async () => { calls++; return { ok: false, error: "bad-reply" }; } } });
+  let r = await c.answerAsync("sabes hablar en japonés");
+  assert.equal(calls, 0); assert.equal(r.source, "local-language");
+  assert.equal(r.ja, "はい、日本語が話せます");
+  assert.equal(r.es, "Sí, sé hablar japonés.");
+  assert.doesNotMatch(text(r), /Es cierto|Respuesta offline|bad-reply/);
+  r = await c.answerAsync("demuéstralo");
+  assert.match(text(r), /hablemos en japonés/i);
+  r = await c.answerAsync("¿qué idiomas hablas?");
+  assert.match(text(r), /japonés y español/);
+});

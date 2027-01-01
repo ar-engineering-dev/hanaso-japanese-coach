@@ -88,7 +88,7 @@ test("AI failure/timeout falls back to offline coach; drill stays offline", asyn
     { fetchImpl: async () => { throw new Error("ECONNREFUSED"); } });
   const c = mk(down);
   const r = await c.answerAsync("hablemos de comida");
-  assert.equal(r.source, "offline-fallback"); assert.equal(r.ai_error, "network");
+  assert.equal(r.source, "local-fallback"); assert.equal(r.ai_error, "network");
   assert.match(text(r), /comida favorita/); // offline still answers coherently
   const slow = createAiClient({ provider: "ollama" }, { timeoutMs: 10,
     fetchImpl: (u, o) => new Promise((_, rej) =>

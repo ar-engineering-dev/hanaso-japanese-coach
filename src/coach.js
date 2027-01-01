@@ -6,12 +6,12 @@
 //  correction_es,score,xp,answered,next_prompt,hint,done}
 // ja/kana/es are ONE aligned sentence (natural kanji / hiragana reading /
 // exact Spanish); every other word lives in explanation_es. See alignment.js.
-import { findPhrase, scenarioTurn, shadowScore } from "./core.js?v=20270101-live13";
-import { PHRASEBOOK, WORDS, matchConversation } from "./conversation.js?v=20270101-live13";
-import { detectCorrection, engage, estimateLevel, focusWords, levelLabel } from "./adaptive.js?v=20270101-live13";
-import { lookupWord, REVERSE_INDEX, matchKnowledge, compose, japaneseNumber } from "./knowledge.js?v=20270101-live13";
-import { isSearchableQuestion, searchRelevance } from "./live.js?v=20270101-live13";
-import { alignTurn, hourReading, minuteReading, stripMarkdown } from "./alignment.js?v=20270101-live13";
+import { findPhrase, scenarioTurn, shadowScore } from "./core.js?v=20270101-live14";
+import { PHRASEBOOK, WORDS, matchConversation } from "./conversation.js?v=20270101-live14";
+import { detectCorrection, engage, estimateLevel, focusWords, levelLabel } from "./adaptive.js?v=20270101-live14";
+import { lookupWord, REVERSE_INDEX, matchKnowledge, compose, japaneseNumber } from "./knowledge.js?v=20270101-live14";
+import { isSearchableQuestion, searchRelevance } from "./live.js?v=20270101-live14";
+import { alignTurn, hourReading, minuteReading, stripMarkdown } from "./alignment.js?v=20270101-live14";
 
 const fold = s => (s || "").toLowerCase().normalize("NFD")
   .replace(/[\u0300-\u036f]/g, "").replace(/[¿?¡!.,;:]/g, " ").replace(/\s+/g, " ").trim();
@@ -290,6 +290,69 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
     if (/adios|hasta luego|chao|sayonara|さようなら/.test(q))
       return turn("さようなら、またね", "さようなら、またね", "Adiós, hasta pronto. またね (mata ne).",
         { next_prompt: "Pulsa «Terminar» o sigue practicando." });
+    // Language ability / identity intents: app/tutor facts known locally,
+    // never AI/search/generic fallback (owner screenshot live13:
+    // "sabes hablar en japonés" -> たしかに + offline banner).
+    if (/^(no se|yo no se|no puedo) hablar (en )?(japones|espanol|ingles)/.test(q) ||
+        /^no (se|hablo) (japones|espanol|ingles)$/.test(q))
+      return turn("大丈夫です。一緒に練習しましょう", "だいじょうぶです。いっしょに れんしゅうしましょう",
+        "No pasa nada: para eso estamos. Empezamos con frases cortas y te corrijo en español. Di: こんにちは (hola).",
+        { source: "local-language", pending: "language-demo", engage: false });
+    if (/^(yo )?(se|puedo) hablar (en )?(japones|espanol|ingles)/.test(q) ||
+        /^(yo )?hablo (japones|espanol|ingles)$/.test(q))
+      return turn("すごいですね。日本語で話しましょう", "すごいですね。にほんごで はなしましょう",
+        "Genial. Entonces practicamos en japonés y te explico en español solo cuando haga falta. ¿Qué hiciste hoy?",
+        { source: "local-language", pending: "language-demo", engage: false });
+    if (/(que idiomas|cuantos idiomas|en que idiomas)/.test(q) &&
+        /(hablas|sabes|entiendes|puedes)/.test(q))
+      return turn("日本語とスペイン語が話せます", "にほんごと すぺいんごが はなせます",
+        `Soy ${tutor.name}: te hablo en japonés simple, te lo escribo en kanji e hiragana y te lo explico en español. También entiendo algo de inglés. ¿Probamos en japonés?`,
+        { source: "local-language", pending: "language-demo", engage: false });
+    const langAsk = q.match(/(?:sabes|puedes|hablas|entiendes|comprendes|dominas)(?: hablar| decir)?(?: en)? (japones|espanol|ingles|catalan|frances|aleman|chino|coreano)/) ||
+      q.match(/^(?:hablas|sabes) (japones|espanol|ingles)$/);
+    if (langAsk) {
+      const lang = langAsk[1];
+      if (lang === "japones")
+        return turn("はい、日本語が話せます", "はい、にほんごが はなせます",
+          `Claro: soy ${tutor.name}, tu tutor de japonés. Te hablo en japonés simple, te escribo kanji e hiragana y te explico en español. Escucha: 日本語が話せます (nihongo ga hanasemasu) = sé hablar japonés. ¿Quieres que sigamos solo en japonés o con explicación en español?`,
+          { source: "local-language", pending: "language-demo", engage: false });
+      if (lang === "espanol")
+        return turn("はい、スペイン語が分かります", "はい、すぺいんごが わかります",
+          "Sí, te entiendo en español y te explico en español; la frase para practicar te la doy en japonés con kanji e hiragana. ¿Seguimos?",
+          { source: "local-language", pending: "language-demo", engage: false });
+      if (lang === "ingles")
+        return turn("英語は少し話せます", "えいごは すこし はなせます",
+          "Un poco de inglés sí, pero aquí practicamos japonés con explicación en español. ¿Te vale así?",
+          { source: "local-language", pending: "language-demo", engage: false });
+      return turn("日本語とスペイン語が話せます", "にほんごと すぺいんごが はなせます",
+        `Ese idioma no te lo prometo: aquí hablo japonés y español. Si quieres, te enseño a decir «${lang}» en japonés.`,
+        { source: "local-language", pending: "language-demo", engage: false });
+    }
+    if (/(hablame|habla|dilo|dimelo|respondeme|sigue|continua|explicamelo)( solo)? en (japones|espanol)/.test(q) ||
+        /^(solo en japones|solo en espanol|en japones por favor|en espanol por favor|y en japones|y en espanol)$/.test(q)) {
+      const inJa = /japones/.test(q);
+      return inJa
+        ? turn("日本語で話しましょう", "にほんごで はなしましょう",
+            "Vale: frase en japonés simple, kanji e hiragana, y explicación breve en español. 今日は何をしましたか = ¿qué has hecho hoy?",
+            { source: "local-language", pending: "language-demo", engage: false })
+        : turn("スペイン語で説明します", "すぺいんごで せつめいします",
+            "Vale: te explico en español y te dejo la frase japonesa para repetir. ¿Por dónde seguimos?",
+            { source: "local-language", pending: "language-demo", engage: false });
+    }
+    if (/^(demuestralo|pruebalo|di algo|di algo en japones|a ver|ensename)$/.test(q) &&
+        (state.pending === "language-demo" || /japones|idioma/.test(fold(ctx?.input || ""))))
+      return turn("日本語で話しましょう", "にほんごで はなしましょう",
+        "Escucha y repite: 日本語で話しましょう (nihongo de hanashimashō) = hablemos en japonés. Ahora tú: ¿qué quieres decirme?",
+        { source: "local-language", pending: null, engage: false, keepContext: true });
+    if (/(eres (una )?(ia|robot|humana|humano|persona real)|eres de verdad)/.test(q))
+      return turn("私はAIの先生です", "わたしは えーあいの せんせいです",
+        `Soy ${tutor.name}, un tutor de IA en esta llamada: te escucho, te corrijo y recuerdo tu progreso en tu perfil. ¿Practicamos?`,
+        { source: "local-language", engage: false });
+    if (/(sabes|puedes) (ensenar|ensenarme|corregirme|ayudarme con el japones)/.test(q))
+      return turn("日本語を教えています", "にほんごを おしえています",
+        "Sí: conversación libre, corrección, kanji, hiragana y traducción exacta. Dime cualquier cosa y empezamos.",
+        { source: "local-language", engage: false });
+
     // Points/XP intent: app mechanics are known locally, never AI/search.
     // Regression: "¿cómo consigo más puntos?" got an invented AI answer
     // with raw markdown. Explain the real earning rules instead.
@@ -471,8 +534,8 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
         if (found && searchRelevance(heard, found.title || "", found.explanation_es || found.es).ok)
           return mergeExternal(offline, found, found.source);
       }
-      const r = await ai.ask({ tutor, scenario, history: state.history, text: heard, state });
-      if (!r.ok) return { ...offline, ai_error: r.error, source: "offline-fallback" };
+      const r = await ai.ask({ tutor, scenario, history: state.history.slice(0, -2), text: heard, state });
+      if (!r.ok) return { ...offline, ai_error: r.error, source: "local-fallback" };
       return mergeExternal(offline, r.turn, "free-ai");
     }
     const targetEs = steps[state.step];
@@ -484,7 +547,7 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
     if ((m = q.match(/(?:vivo en|soy de) (.+)$/))) state.city = m[1];
     if ((m = q.match(/me gusta(?:n)? (.+)$/))) state.likes = m[1];
     const r = await ai.ask({ tutor, scenario, history: state.history, text: heard, state });
-    if (!r.ok) return { ...answer(raw), ai_error: r.error, source: "offline-fallback" };
+    if (!r.ok) return { ...answer(raw), ai_error: r.error, source: "local-fallback" };
     state.lastUser = heard; state.pending = null;
     return turn(r.turn.ja || r.turn.kana || "はい", r.turn.kana || r.turn.ja || "はい",
       r.turn.explanation_es || r.turn.es,

@@ -15,8 +15,8 @@
 // Spanish is a long explanation next to a short Japanese header is rejected
 // (owner regression, live11 screenshot: 調べたいですね next to a long
 // unrelated Spanish paragraph about tomorrow morning).
-import { PHRASEBOOK, TOPICS } from "./conversation.js?v=20270101-live13";
-import { WORD_INDEX, VERB_INDEX, japaneseNumber } from "./knowledge.js?v=20270101-live13";
+import { PHRASEBOOK, TOPICS } from "./conversation.js?v=20270101-live14";
+import { WORD_INDEX, VERB_INDEX, japaneseNumber } from "./knowledge.js?v=20270101-live14";
 
 export const stripMarkdown = s => String(s || "")
   .replace(/\*\*([^*]+)\*\*/g, "$1").replace(/__([^_]+)__/g, "$1")
@@ -262,6 +262,14 @@ export const EXACT_ALIGNMENTS = [
   A("赤、青、白、黒、緑、黄色", "あか、あお、しろ、くろ、みどり、きいろ", "Rojo, azul, blanco, negro, verde, amarillo."),
   A("月曜、火曜、水曜、木曜、金曜、土曜、日曜", "げつよう、かよう、すいよう、もくよう、きんよう、どよう、にちよう", "Lunes, martes, miércoles, jueves, viernes, sábado, domingo."),
   A("日本語で話しましょう", "にほんごで はなしましょう", "Hablemos en japonés."),
+  A("はい、日本語が話せます", "はい、にほんごが はなせます", "Sí, sé hablar japonés."),
+  A("はい、スペイン語が分かります", "はい、すぺいんごが わかります", "Sí, entiendo español."),
+  A("英語は少し話せます", "えいごは すこし はなせます", "Sé hablar un poco de inglés."),
+  A("日本語とスペイン語が話せます", "にほんごと すぺいんごが はなせます", "Sé hablar japonés y español."),
+  A("スペイン語で説明します", "すぺいんごで せつめいします", "Te lo explico en español."),
+  A("大丈夫です。一緒に練習しましょう", "だいじょうぶです。いっしょに れんしゅうしましょう", "No pasa nada. Practiquemos juntos."),
+  A("すごいですね。日本語で話しましょう", "すごいですね。にほんごで はなしましょう", "Qué bien. Hablemos en japonés."),
+  A("私はAIの先生です", "わたしは えーあいの せんせいです", "Soy un tutor de inteligencia artificial."),
 ];
 const EXACT_BY_JA = new Map(EXACT_ALIGNMENTS.map(x => [normJa(x.ja), x]));
 const EXACT_BY_KANA = new Map(EXACT_ALIGNMENTS.map(x => [normKana(x.kana), x]));
