@@ -3,6 +3,7 @@ import fs from "node:fs";
 import { TUTORS, SCENARIOS } from "../src/core.js";
 import { createCoach } from "../src/coach.js";
 import { KNOWLEDGE_STATS, japaneseNumber, GENERATED } from "../src/knowledge.js";
+const text = r => `${r.explanation_es || ""} ${r.es || ""} ${r.ja || ""} ${r.kana || ""}`;
 const phrases = JSON.parse(fs.readFileSync(new URL("../data/sample.json", import.meta.url)));
 const mk = () => createCoach({ phrases, tutor: TUTORS[0], scenario: SCENARIOS[0] });
 
@@ -47,15 +48,15 @@ test("diverse inputs far beyond hola", () => {
   ];
   for (const [input, re] of cases) {
     const r = c.answer(input);
-    assert.match(r.es + " " + r.kana, re, `${input} -> ${r.es}`);
+    assert.match(text(r), re, `${input} -> ${r.es} / ${r.explanation_es}`);
     assert.ok(r.answered, input);
   }
   // quiz round-trip
-  assert.match(c.answer("quiz").es, /Quiz/);
+  assert.match(text(c.answer("quiz")), /Quiz/);
   const w = c.state.quiz; assert.ok(w);
-  assert.match(c.answer(w.kana).es, /Correcto/);
+  assert.match(text(c.answer(w.kana)), /Correcto/);
   // factual unknown still admitted, never invented
-  assert.match(c.answer("¿cuál es la capital de Francia?").es, /no quiero inventarme/);
+  assert.match(text(c.answer("¿cuál es la capital de Francia?")), /no quiero inventarme/);
   // corrections beyond the old handful
   assert.ok(c.answer("ねこがあります").correction_es);
   assert.ok(c.answer("watashi ha Alberto desu").correction_es);
@@ -67,24 +68,26 @@ test("naturalness audit: semantic frames, registers, folded keys", () => {
   assert.ok(!G.some(p => /dormir (sushi|cafe)/.test(p.es)));
   assert.ok(G.some(p => p.kana.includes("おいしいね"))); // casual ね
   const c = mk();
-  assert.match(c.answer("¿cómo se dice piña en japonés?").kana, /パイナップル/);
-  assert.match(c.answer("¿cómo se dice baño en japonés?").kana, /トイレ/);
-  assert.match(c.answer("explícame el casual").es, /タメ口|ね/);
-  assert.match(c.answer("gramatica keigo2").es, /sonkeigo|いらっしゃる/);
-  assert.match(c.answer("quiero comer sushi").es, /Casual/);
+  assert.match(c.answer("¿cómo se dice piña en japonés?").ja, /パイナップル/);
+  assert.match(c.answer("¿cómo se dice piña en japonés?").kana, /ぱいなっぷる/);
+  assert.match(c.answer("¿cómo se dice baño en japonés?").ja, /トイレ/);
+  assert.match(c.answer("¿cómo se dice baño en japonés?").kana, /といれ/);
+  assert.match(text(c.answer("explícame el casual")), /タメ口|ね/);
+  assert.match(text(c.answer("gramatica keigo2")), /sonkeigo|いらっしゃる/);
+  assert.match(text(c.answer("quiero comer sushi")), /Casual/);
 });
 
 test("regression: explicame algo teaches, rotates, never generic", () => {
   const c = mk(); const seen = new Set();
   for (let i = 0; i < 6; i++) {
     const r = c.answer("explícame algo");
-    assert.match(r.es, /Mini-lección/); assert.doesNotMatch(r.ja, /面白いですね/);
+    assert.match(text(r), /Mini-lección/); assert.doesNotMatch(r.ja, /面白いですね/);
     assert.ok(!seen.has(r.ja), "lesson repeated: " + r.ja); seen.add(r.ja);
   }
   for (const input of ["enséñame algo","dime algo","quiero aprender algo","algo nuevo","explícame japonés"])
-    assert.match(c.answer(input).es, /Mini-lección/, input);
-  assert.match(c.answer("explícame el pasado").es, /ました/);
-  assert.match(c.answer("explícame el tren").es, /でんしゃ/);
+    assert.match(text(c.answer(input)), /Mini-lección/, input);
+  assert.match(text(c.answer("explícame el pasado")), /ました/);
+  assert.match(text(c.answer("explícame el tren")), /でんしゃ/);
   const unknown = ["zxqw plim total","blabla inventado ayer","cosa rara sin sentido aqui"];
   const jas = unknown.map(x => c.answer(x).ja);
   assert.equal(new Set(jas).size, jas.length, jas.join(" | "));

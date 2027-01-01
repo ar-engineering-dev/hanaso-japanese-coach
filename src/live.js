@@ -53,10 +53,16 @@ export function createLiveClient({ fetchImpl = globalThis.fetch, geolocate = nul
     const d = await getJson(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=2`);
     if (!d?.current) return null;
     const i = tomorrow ? 1 : 0, day = tomorrow ? "Mañana" : "Hoy";
-    const es = tomorrow
+    const explanation_es = tomorrow
       ? `${day} en ${place}: ${weatherLabel(d.daily.weather_code[i])}, ${Math.round(d.daily.temperature_2m_min[i])}–${Math.round(d.daily.temperature_2m_max[i])} °C, probabilidad de precipitación ${d.daily.precipitation_probability_max?.[i] ?? "—"} %. En japonés: あしたの てんき (ashita no tenki) = el tiempo de mañana. Fuente: Open-Meteo.`
       : `${day} en ${place}: ${weatherLabel(d.current.weather_code)}, ${Math.round(d.current.temperature_2m)} °C (sensación ${Math.round(d.current.apparent_temperature)} °C), viento ${Math.round(d.current.wind_speed_10m)} km/h. Máx/mín ${Math.round(d.daily.temperature_2m_max[0])}/${Math.round(d.daily.temperature_2m_min[0])} °C, precipitación ${d.daily.precipitation_probability_max?.[0] ?? "—"} %. En japonés: きょうの てんきは どうですか. Fuente: Open-Meteo.`;
-    return { ja:"今日の天気です", kana:"きょうの てんきです", es, source:"open-meteo" };
+    return tomorrow
+      ? { ja:"明日の天気です", kana:"あしたの てんきです", es:"Es el tiempo de mañana.",
+          es_exact:"Es el tiempo de mañana.", explanation_es, spoken_ja:"明日の天気です",
+          source:"open-meteo" }
+      : { ja:"今日の天気です", kana:"きょうの てんきです", es:"Es el tiempo de hoy.",
+          es_exact:"Es el tiempo de hoy.", explanation_es, spoken_ja:"今日の天気です",
+          source:"open-meteo" };
   }
   async function search(text) {
     if (!isSearchableQuestion(text)) return null;
@@ -72,7 +78,8 @@ export function createLiveClient({ fetchImpl = globalThis.fetch, geolocate = nul
     const extract = page?.extract?.replace(/\s+/g," ").trim();
     if (!extract || !searchRelevance(text, hit.title, extract).ok) return null;
     return { ja:"調べました", kana:"しらべました", title:hit.title,
-      es:`Según Wikipedia sobre «${hit.title}»: ${extract} ¿Quieres que practiquemos una frase japonesa sobre eso?`,
+      es:"Lo he investigado.", es_exact:"Lo he investigado.", spoken_ja:"調べました",
+      explanation_es:`Según Wikipedia sobre «${hit.title}»: ${extract} ¿Quieres que practiquemos una frase japonesa sobre eso?`,
       source:"wikipedia", relevance:hit.rel.coverage };
   }
   return { weather, search };

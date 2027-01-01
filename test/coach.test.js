@@ -3,6 +3,7 @@ import fs from "node:fs";
 import { TUTORS, SCENARIOS } from "../src/core.js";
 import { createCoach } from "../src/coach.js";
 import { VISEME_SHAPES } from "../src/avatar3d.js";
+const text = r => `${r.explanation_es || ""} ${r.es || ""} ${r.ja || ""} ${r.kana || ""}`;
 const phrases = JSON.parse(fs.readFileSync(new URL("../data/sample.json", import.meta.url)));
 const mk = () => createCoach({ phrases, tutor: TUTORS[0], scenario: SCENARIOS[0],
   now: () => new Date(2026, 11, 31, 11, 5) });
@@ -10,23 +11,23 @@ const mk = () => createCoach({ phrases, tutor: TUTORS[0], scenario: SCENARIOS[0]
 test("answers the actual question first (regression: quien eres / que tal)", () => {
   const c = mk();
   let r = c.answer("¿quién eres?");
-  assert.match(r.es, /Yuki/); assert.doesNotMatch(r.es, /estación/);
+  assert.match(text(r), /Yuki/); assert.doesNotMatch(text(r), /estación/);
   assert.equal(r.answered, true); assert.match(r.next_prompt, /Conversación libre/);
   r = c.answer("¿qué tal?");
-  assert.match(r.es, /Estoy bien/); assert.doesNotMatch(r.es, /estación/);
-  r = c.answer("hola"); assert.match(r.es, /Hola/);
-  r = c.answer("¿de dónde eres?"); assert.match(r.es, /Kioto/);
-  r = c.answer("¿qué hora es?"); assert.match(r.es, /11:05/);
+  assert.match(text(r), /Estoy bien/); assert.doesNotMatch(text(r), /estación/);
+  r = c.answer("hola"); assert.match(text(r), /Hola/);
+  r = c.answer("¿de dónde eres?"); assert.match(text(r), /Kioto/);
+  r = c.answer("¿qué hora es?"); assert.match(text(r), /11:05/);
 });
 test("memory, how-do-you-say, meaning, honest unknown", () => {
   const c = mk();
   c.answer("me llamo Alberto");
-  assert.match(c.answer("¿cómo me llamo?").es, /Alberto/);
+  assert.match(text(c.answer("¿cómo me llamo?")), /Alberto/);
   assert.match(c.answer("¿cómo se dice gracias en japonés?").kana, /ありがとう/);
-  assert.match(c.answer("¿qué significa ありがとうございます?").es, /Gracias/);
+  assert.match(text(c.answer("¿qué significa ありがとうございます?")), /Gracias/);
   const u = c.answer("¿cuál es la capital de Francia?");
-  assert.equal(u.answered, false); assert.match(u.es, /no quiero inventarme/);
-  assert.doesNotMatch(u.es, /París/);
+  assert.equal(u.answered, false); assert.match(text(u), /no quiero inventarme/);
+  assert.doesNotMatch(text(u), /París/);
 });
 test("drill still scores and advances only on attempt", () => {
   const c = mk();
@@ -48,8 +49,8 @@ test("points question is local, explains real XP, no markdown", async () => {
       ask: async () => { throw new Error("AI must not be called"); } } });
   const r = await c.answerAsync("¿cómo consigo más puntos?");
   assert.equal(r.source, "local-points");
-  assert.match(r.es, /40 XP/); assert.match(r.es, /cada turno.*2 XP/);
-  assert.match(r.es, /15 XP/); assert.match(r.es, /quiz suma 10 XP/);
-  assert.doesNotMatch(r.es + r.ja + r.kana, /\*\*|aprendiendo a medir|superpoderes/);
-  assert.match(c.answer("¿cuántos XP tengo?").es, /42 XP/);
+  assert.match(text(r), /40 XP/); assert.match(text(r), /cada turno.*2 XP/);
+  assert.match(text(r), /15 XP/); assert.match(text(r), /quiz suma 10 XP/);
+  assert.doesNotMatch(text(r), /\*\*|aprendiendo a medir|superpoderes/);
+  assert.match(text(c.answer("¿cuántos XP tengo?")), /42 XP/);
 });

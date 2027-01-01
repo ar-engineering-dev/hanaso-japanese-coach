@@ -2,22 +2,21 @@
 // then (only then) steers back to the lesson goal. No network, no invented
 // curriculum: unknown input is admitted, never answered with a drill prompt.
 // An LLM provider can replace this behind the same turn contract:
-// {ja,kana,es,correction_es,score,xp,answered,next_prompt,hint,done}
-import { findPhrase, scenarioTurn, shadowScore } from "./core.js?v=20270101-live11";
-import { PHRASEBOOK, WORDS, matchConversation } from "./conversation.js?v=20270101-live11";
-import { detectCorrection, engage, estimateLevel, focusWords, levelLabel } from "./adaptive.js?v=20270101-live11";
-import { lookupWord, REVERSE_INDEX, matchKnowledge, compose, japaneseNumber } from "./knowledge.js?v=20270101-live11";
-import { isSearchableQuestion, searchRelevance } from "./live.js?v=20270101-live11";
+// {ja,kana,es/es_exact,explanation_es,spoken_ja,alignment,
+//  correction_es,score,xp,answered,next_prompt,hint,done}
+// ja/kana/es are ONE aligned sentence (natural kanji / hiragana reading /
+// exact Spanish); every other word lives in explanation_es. See alignment.js.
+import { findPhrase, scenarioTurn, shadowScore } from "./core.js?v=20270101-live12";
+import { PHRASEBOOK, WORDS, matchConversation } from "./conversation.js?v=20270101-live12";
+import { detectCorrection, engage, estimateLevel, focusWords, levelLabel } from "./adaptive.js?v=20270101-live12";
+import { lookupWord, REVERSE_INDEX, matchKnowledge, compose, japaneseNumber } from "./knowledge.js?v=20270101-live12";
+import { isSearchableQuestion, searchRelevance } from "./live.js?v=20270101-live12";
+import { alignTurn, hourReading, minuteReading, stripMarkdown } from "./alignment.js?v=20270101-live12";
 
 const fold = s => (s || "").toLowerCase().normalize("NFD")
   .replace(/[\u0300-\u036f]/g, "").replace(/[¿?¡!.,;:]/g, " ").replace(/\s+/g, " ").trim();
 
-// Owner regression: AI replies leaked raw markdown (**Corrección:**) into
-// the call UI. Plain text only, whatever the source.
-export const stripMarkdown = s => String(s || "")
-  .replace(/\*\*([^*]+)\*\*/g, "$1").replace(/__([^_]+)__/g, "$1")
-  .replace(/(^|\s)\*([^\s*][^*]*)\*/g, "$1$2")
-  .replace(/^#{1,6}\s+/gm, "").replace(/`([^`]+)`/g, "$1").trim();
+export { stripMarkdown };
 
 export function createCoach({ phrases = [], tutor, scenario, now = () => new Date(), ai = null, live = null, profile = null }) {
   const state = { step: 0, userName: profile?.facts?.userName || null,
@@ -47,26 +46,39 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
       else state.errors.push({ ...correction, count: 1, mastered: 0, dueTurn: state.turns + 2 });
     }
     state.levelScore = estimateLevel(state.lastUser, state.levelScore, extra.score ?? null);
-    ja = stripMarkdown(ja); kana = stripMarkdown(kana); es = stripMarkdown(es);
     if (extra.correction_es) extra = { ...extra, correction_es: stripMarkdown(extra.correction_es) };
-    const r = { ok: true, ja, kana, es: extra.engage===false?es:engage(es, state.turns),
+    // `es` here is the explanation; alignTurn derives the exact Spanish
+    // translation of the Japanese sentence and keeps the two apart.
+    // Engagement (jokes / follow-up questions) only ever joins the
+    // explanation, never the exact translation.
+    const explanation = extra.engage === false
+      ? stripMarkdown(extra.explanation_es || es)
+      : engage(stripMarkdown(extra.explanation_es || es), state.turns);
+    const aligned = alignTurn({ ja, kana, es: explanation,
+      es_exact: extra.es_exact, spoken_ja: extra.spoken_ja }, { phrases });
+    const { es_exact, explanation_es, spoken_ja, alignment, engage: _engage, ...rest } = extra;
+    const r = { ok: true, ...aligned,
       correction_es: correction?.es || null, score: null, xp: 2,
       answered: true, done: false, hint: null, levelScore: state.levelScore,
-      level: levelLabel(state.levelScore), focusWords: focusWords(ja + " " + state.lastUser, kana),
+      level: levelLabel(state.levelScore),
+      focusWords: focusWords(aligned.ja + " " + state.lastUser, aligned.kana),
       error: correction, masteredError,
       facts: { userName: state.userName, city: state.city, job: state.job, likes: state.likes },
-      next_prompt: goalPrompt(), ...extra };
+      next_prompt: goalPrompt(), ...rest };
     if (correction && !extra.correction_es) r.correction_es = correction.es;
     r.focusWords = extra.focusWords || r.focusWords;
     if (extra.pending !== undefined) state.pending = extra.pending;
     if (state.lastUser && !extra.keepContext) {
-      state.context = { input: state.lastUser, es: r.es, ja, kana };
+      state.context = { input: state.lastUser, es: r.explanation_es,
+        explanation_es: r.explanation_es, es_exact: r.es_exact,
+        ja: r.ja, kana: r.kana, spoken_ja: r.spoken_ja };
       state.topicInput = state.lastUser;
     }
     state.xp += Math.max(0, +r.xp || 0);
     state.last = r; state.turns++;
     if (state.lastUser) { state.history.push({ role: "user", content: state.lastUser },
-      { role: "assistant", content: r.es }); state.history = state.history.slice(-24); }
+      { role: "assistant", content: `${r.ja} (${r.es_exact}) ${r.explanation_es}`.trim() });
+      state.history = state.history.slice(-24); }
     return r;
   };
 
@@ -196,12 +208,31 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
     if (/que dia es (hoy)?|que fecha es|a que estamos|dia de la semana/.test(q)) {
       const d = now();
       const es = d.toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-      return turn("今日は何曜日ですか", "きょうは なんようびですか", `Hoy es ${es}. En japonés: きょうは なんようびですか = ¿qué día de la semana es hoy?`);
+      const jaDay = ["日曜日","月曜日","火曜日","水曜日","木曜日","金曜日","土曜日"][d.getDay()];
+      const kanaDay = ["にちようび","げつようび","かようび","すいようび","もくようび","きんようび","どようび"][d.getDay()];
+      return turn(`今日は${jaDay}です`, `きょうは ${kanaDay}です`,
+        `Hoy es ${es}. Para preguntarlo: きょうは なんようびですか = ¿qué día de la semana es hoy?`);
     }
     if (/que hora es|que horas son|la hora/.test(q)) {
-      const d = now(), hh = d.getHours(), mm = String(d.getMinutes()).padStart(2, "0");
-      return turn(`今は${hh}時${mm}分です`, `いまは ${hh}じ ${mm}ふん です`, `Son las ${hh}:${mm} en tu dispositivo. いま なんじですか = ¿qué hora es?`);
+      const d = now(), hh = d.getHours(), mm = d.getMinutes();
+      const mmS = String(mm).padStart(2, "0");
+      return turn(mm ? `今は${hh}時${mmS}分です` : `今は${hh}時です`,
+        `いまは ${hourReading(hh)}${mm ? " " + minuteReading(mm) : ""}です`,
+        `Son las ${hh}:${mmS} en tu dispositivo. いま なんじですか = ¿qué hora es?`);
     }
+    // Tomorrow plans / obligation (owner screenshot live11): the aligned
+    // sentence is the user's own question in simple Japanese; the answer
+    // detail goes in the explanation, never invented as a "debate".
+    if (/(que|qué) (vamos a tener que|tenemos que|hay que|debemos|tengo que) hacer manana/.test(q) ||
+        /que hacemos manana para (poder )?salir|que hay que hacer manana/.test(q))
+      return turn("明日、出かけるために何をしなければなりませんか",
+        "あした、でかけるために なにを しなければ なりませんか",
+        "Depende de la hora y del tiempo: prepara la ropa, las llaves y la cartera, y mira la previsión antes de salir. ¿A qué hora quieres salir y adónde vais?",
+        { pending: "tomorrow-plans", source: "local-plans" });
+    if (/que (hacemos|haremos|planes.*) manana|planes para manana/.test(q))
+      return turn("明日は何をしますか", "あしたは なにを しますか",
+        "Cuéntame el plan de mañana y lo decimos en japonés, paso a paso. ¿Salís temprano o tarde?",
+        { pending: "tomorrow-plans", source: "local-plans" });
     if (/que haces|que estas haciendo|en que andas/.test(q))
       return turn("日本語を教えています", "にほんごを おしえています", "Estoy hablando contigo y enseñándote japonés. なにを していますか = ¿qué estás haciendo?");
     if (/donde estas|donde te encuentras/.test(q))
@@ -218,9 +249,11 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
       return turn("もちろん、手伝います", "もちろん、てつだいます", "Claro, te ayudo. てつだってください = ayúdame, por favor. ¿Con qué frase empezamos?");
     const place = q.match(/donde esta (?:el|la|un|una)? ?(bano|estacion|hotel|aeropuerto|supermercado|farmacia)/)?.[1];
     if (place) {
-      const ja = { bano:"トイレ", estacion:"えき", hotel:"ホテル", aeropuerto:"くうこう", supermercado:"スーパー", farmacia:"やっきょく" }[place];
-      return turn(`すみません、${ja}はどこですか`, `すみません、${ja}は どこですか`,
-        `Para preguntarlo en Japón: すみません、${ja}は どこですか = perdona, ¿dónde está ${place}?`);
+      const ja = { bano:"トイレ", estacion:"駅", hotel:"ホテル", aeropuerto:"空港", supermercado:"スーパー", farmacia:"薬局" }[place];
+      const kana = { bano:"といれ", estacion:"えき", hotel:"ほてる", aeropuerto:"くうこう", supermercado:"すーぱー", farmacia:"やっきょく" }[place];
+      const esPlace = { bano:"el baño", estacion:"la estación", hotel:"el hotel", aeropuerto:"el aeropuerto", supermercado:"el supermercado", farmacia:"la farmacia" }[place];
+      return turn(`すみません、${ja}はどこですか`, `すみません、${kana}は どこですか`,
+        `Para preguntarlo en Japón: すみません、${kana}は どこですか = perdona, ¿dónde está ${esPlace}?`);
     }
     if (/cuanto cuesta|cuanto vale|que precio/.test(q))
       return turn("いくらですか", "いくらですか", "Se pregunta: いくらですか (ikura desu ka) = ¿cuánto cuesta? Si me dices qué es, practicamos la frase completa.");
@@ -263,7 +296,7 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
     if (/(puntos|\bxp\b|experiencia)/.test(q) &&
         /(como|consigo|conseguir|gano|ganar|sumo|sumar|subo|subir|para que|cuantos|cuanto|tengo|funciona|sirven|mas)/.test(q)) {
       const have = state.xp || 0;
-      return turn("ポイントの増やし方です", "ポイントの ふやしかたです",
+      return turn("ポイントの増やし方を説明します", "ぽいんとの ふやしかたを せつめいします",
         `Tienes ${have} XP en tu perfil, y esta respuesta suma 2 XP más. Así se ganan: cada turno de conversación suma 2 XP. ` +
         `Repetir bien una frase de la lección suma según precisión: 15 XP si es casi perfecta, 10 XP si está bien y 4 XP si se acerca. ` +
         `Acertar un quiz suma 10 XP. La forma rápida: di «quiz» y acierta, o repite en japonés la frase que te enseñe. ` +
@@ -273,7 +306,7 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
     if (/(cual es mi nivel|que nivel (tengo|de japones)|mi nivel de japones|evalua(me)? (mi )?(nivel|japones)|como voy (con|en) (el )?japones|nivel jlpt|que jlpt|soy (a0|a1|a2|b1|b2|n5|n4|n3))/.test(q)) {
       const jlpt = state.levelScore >= 70 ? "cerca de N4" : state.levelScore >= 45 ? "N5 sólido / camino a N4"
         : state.levelScore >= 22 ? "N5 inicial" : "antes de N5";
-      return turn("今のレベルですね", "いまの レベルですね",
+      return turn("レベルを調べましょう", "れべるを しらべましょう",
         `Por lo que has producido en esta conversación, tu nivel estimado es ${levelLabel(state.levelScore)} (${state.levelScore}/100), ${jlpt}. Es una estimación de práctica, no un examen oficial: se basa en tus turnos, errores y frases japonesas, no solo en preguntar en español. ¿Quieres una mini-evaluación de 3 preguntas para afinarlo?`,
         { pending: "level-test-offer", source: "local-level" });
     }
@@ -281,23 +314,27 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
       return turn("一緒に日本語を練習しましょう", "いっしょに にほんごを れんしゅうしましょう",
         `Puedo responder tus preguntas, traducir frases de la lección y corregirte. Objetivo de hoy: ${scenario.goal_es}.`);
     if (/que hora es|la hora/.test(q)) {
-      const d = now(), hh = d.getHours(), mm = String(d.getMinutes()).padStart(2, "0");
-      return turn(`今は${hh}時${mm}分です`, `いまは ${hh}じ ${mm}ふん です`,
-        `Son las ${hh}:${mm} en tu dispositivo.`);
+      const d = now(), hh = d.getHours(), mm = d.getMinutes();
+      const mmS = String(mm).padStart(2, "0");
+      return turn(mm ? `今は${hh}時${mmS}分です` : `今は${hh}時です`,
+        `いまは ${hourReading(hh)}${mm ? " " + minuteReading(mm) : ""}です`,
+        `Son las ${hh}:${mmS} en tu dispositivo.`);
     }
     if (/que dia es|que fecha|dia de hoy/.test(q)) {
       const d = now();
       const es = d.toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" });
-      return turn("今日はいい日ですね", "きょうは いい ひですね", `Hoy es ${es}.`);
+      const jaDay = ["日曜日","月曜日","火曜日","水曜日","木曜日","金曜日","土曜日"][d.getDay()];
+      const kanaDay = ["にちようび","げつようび","かようび","すいようび","もくようび","きんようび","どようび"][d.getDay()];
+      return turn(`今日は${jaDay}です`, `きょうは ${kanaDay}です`, `Hoy es ${es}.`);
     }
     if (/repite|otra vez|de nuevo/.test(q) && state.last)
-      return turn(state.last.ja, state.last.kana, `Repito: ${state.last.es}`);
+      return turn(state.last.ja, state.last.kana, `Repito: ${state.last.explanation_es || state.last.es}`);
     if (/mas despacio|despacio|lento/.test(q))
       return turn("はい、ゆっくり話します", "はい、ゆっくり はなします",
         "Vale, hablaré más despacio.", { slow: true });
     if (/no entiendo|no comprendo/.test(q))
       return turn("大丈夫です。ゆっくり言います", "だいじょうぶです。ゆっくり いいます",
-        `Sin problema. ${state.last ? "Lo último fue: " + state.last.es : ""} Pide una pista si quieres.`);
+        `Sin problema. ${state.last ? "Lo último fue: " + (state.last.explanation_es || state.last.es) : ""} Pide una pista si quieres.`);
 
     // "How do you say X in Japanese?" / "What does X mean?"
     m = q.match(/como se dice (.+?)(?: en japones)?$/);
@@ -386,6 +423,24 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
     state.lastFallbackJa = fja;
     return turn(fja, fkana, fes, { answered: !factual, engage: false, source: "fallback" });
   }
+  // External answers (weather/search/AI) replace the offline turn but must
+  // re-align: exact Spanish for the Japanese sentence, detail separated.
+  const mergeExternal = (offline, ext, source) => {
+    const aligned = alignTurn({ ja: ext.ja || offline.ja, kana: ext.kana || offline.kana,
+      es: ext.explanation_es || ext.es || offline.explanation_es,
+      es_exact: ext.es_exact, spoken_ja: ext.spoken_ja }, { phrases });
+    const merged = { ...offline, ...aligned, answered: true, source,
+      correction_es: ext.correction_es !== undefined ? ext.correction_es : offline.correction_es };
+    if (ext.focusWords?.length) merged.focusWords = ext.focusWords;
+    if (state.context) state.context = { ...state.context, es: merged.explanation_es,
+      explanation_es: merged.explanation_es, es_exact: merged.es_exact,
+      ja: merged.ja, kana: merged.kana, spoken_ja: merged.spoken_ja };
+    state.last = merged;
+    if (state.history.length && state.history.at(-1).role === "assistant")
+      state.history[state.history.length - 1] = { role: "assistant",
+        content: `${merged.ja} (${merged.es_exact}) ${merged.explanation_es}`.trim() };
+    return merged;
+  };
   // Hybrid: configured AI answers free conversation; drill scoring and
   // controls stay deterministic; any AI failure falls back to offline.
   async function answerAsync(raw) {
@@ -401,9 +456,8 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
       const offline = answer(raw);
       if (live && offline.source === "fallback" && isSearchableQuestion(heard)) {
         const found = await live.search(heard).catch(() => null);
-        if (found && searchRelevance(heard, found.title || "", found.es).ok)
-          return { ...offline, ja: found.ja, kana: found.kana, es: found.es,
-            answered: true, source: found.source };
+        if (found && searchRelevance(heard, found.title || "", found.explanation_es || found.es).ok)
+          return mergeExternal(offline, found, found.source);
       }
       return offline;
     }
@@ -414,15 +468,12 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
       if (offline.source !== "fallback") return offline;
       if (live && isSearchableQuestion(heard)) {
         const found = await live.search(heard).catch(() => null);
-        if (found && searchRelevance(heard, found.title || "", found.es).ok)
-          return { ...offline, ja: found.ja, kana: found.kana, es: found.es,
-            answered: true, source: found.source };
+        if (found && searchRelevance(heard, found.title || "", found.explanation_es || found.es).ok)
+          return mergeExternal(offline, found, found.source);
       }
       const r = await ai.ask({ tutor, scenario, history: state.history, text: heard, state });
       if (!r.ok) return { ...offline, ai_error: r.error, source: "offline-fallback" };
-      return { ...offline, ja: r.turn.ja || r.turn.kana || offline.ja,
-        kana: r.turn.kana || r.turn.ja || offline.kana, es: r.turn.es,
-        correction_es: r.turn.correction_es, answered: true, source: "free-ai" };
+      return mergeExternal(offline, r.turn, "free-ai");
     }
     const targetEs = steps[state.step];
     const target = targetEs && findPhrase(phrases, targetEs);
@@ -436,7 +487,9 @@ export function createCoach({ phrases = [], tutor, scenario, now = () => new Dat
     if (!r.ok) return { ...answer(raw), ai_error: r.error, source: "offline-fallback" };
     state.lastUser = heard; state.pending = null;
     return turn(r.turn.ja || r.turn.kana || "はい", r.turn.kana || r.turn.ja || "はい",
-      r.turn.es, { correction_es: r.turn.correction_es, focusWords: r.turn.focusWords, source: "ai" });
+      r.turn.explanation_es || r.turn.es,
+      { correction_es: r.turn.correction_es, focusWords: r.turn.focusWords,
+        es_exact: r.turn.es_exact, spoken_ja: r.turn.spoken_ja, source: "ai" });
   }
   return { answer, answerAsync, state, goalPrompt };
 }

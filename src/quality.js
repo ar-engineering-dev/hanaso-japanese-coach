@@ -1,8 +1,10 @@
 // Approval-cycle benchmark: fluid interaction, not three canned phrases.
 // A release fails here before a human ever has to test it.
+import { validateAlignment } from "./alignment.js?v=20270101-live12";
 export const QUALITY_THRESHOLDS = Object.freeze({
   minTurns: 60, minTopics: 12, minPassRate: 0.95, maxFallbackRate: 0.05,
   minUniqueJapaneseRate: 0.75, maxConsecutiveRepeats: 0,
+  minAlignmentRate: 1, maxFallbackSafe: 0,
 });
 const C = (topic, input, expect) => ({ topic, input, expect });
 export const FLUID_BENCHMARK = [
@@ -36,6 +38,48 @@ export const FLUID_BENCHMARK = [
  C("leccion","explícame algo",/Mini-lección/),C("leccion","explícame algo",/Mini-lección/),
  C("correccion","すしを好きです",/すき/),C("memoria","¿cómo me llamo?",/Alberto/),
 ];
+// Semantic alignment regression (owner screenshot live11): the Spanish
+// shown must be the exact translation of the Japanese sentence, with
+// natural kanji + hiragana reading; detail only in the explanation.
+const S = (input, ja, kana, es, explanation) => ({ input, ja, kana, es, explanation });
+export const SEMANTIC_BENCHMARK = [
+ S("qué vamos a tener que hacer mañana para poder salir",
+   "明日、出かけるために何をしなければなりませんか",
+   "あした、でかけるために なにを しなければ なりませんか",
+   "¿Qué tenemos que hacer mañana para poder salir?", /ropa|llaves|cartera/),
+ S("¿dónde está la estación?", "すみません、駅はどこですか",
+   "すみません、えきは どこですか", "Perdona, ¿dónde está la estación?", /preguntarlo/),
+ S("¿qué hora es?", "今は14時です", "いまは じゅうよじです",
+   "Son las 14:00.", /dispositivo/),
+ S("¿qué día es hoy?", "今日は金曜日です", "きょうは きんようびです",
+   "Hoy es viernes.", /Hoy es/),
+ S("¿cómo consigo más puntos?", "ポイントの増やし方を説明します",
+   "ぽいんとの ふやしかたを せつめいします",
+   "Te explicaré cómo conseguir más puntos.", /15 XP/),
+ S("¿cuál es mi nivel de japonés?", "レベルを調べましょう",
+   "れべるを しらべましょう", "Vamos a comprobar tu nivel.", /nivel estimado/),
+ S("quiero comer sushi", "寿司が食べたいです", "すしを たべたいです",
+   "Quiero comer sushi.", /sushi|すし/),
+];
+export function runSemanticBenchmark(makeCoach) {
+  const rows = SEMANTIC_BENCHMARK.map(c => {
+    const r = makeCoach().answer(c.input);
+    const pass = r.ja === c.ja && r.kana === c.kana && r.es === c.es &&
+      r.es_exact === c.es && r.spoken_ja === c.ja &&
+      c.explanation.test(r.explanation_es || "") &&
+      r.alignment?.ok && r.alignment.method !== "fallback-safe" &&
+      validateAlignment(r).ok && !/debate de la mañana/.test(r.es + r.explanation_es);
+    return { ...c, got: { ja: r.ja, kana: r.kana, es: r.es,
+      explanation_es: r.explanation_es, alignment: r.alignment }, pass };
+  });
+  return { turns: rows.length, passed: rows.filter(r => r.pass).length,
+    ok: rows.every(r => r.pass),
+    failures: rows.filter(r => !r.pass).map(({ input, ja, kana, es, got }) =>
+      ({ input, expected: { ja, kana, es }, got })) };
+}
+const alignedOk = r => !!r.alignment?.ok && r.alignment.method !== "fallback-safe" &&
+  validateAlignment(r).ok && r.es === r.es_exact && !!r.spoken_ja &&
+  !/[一-龯ァ-ヶ]/.test(r.kana || "");
 const GENERIC = /Pregunta difícil|難しい質問|なるほど、面白いですね|Cuéntame un detalle más y te ayudo|bad-reply|IA no disponible|\*\*/;
 // Adversarial multi-turn sequences: context, ellipsis, correction, topic
 // switch, ambiguity and no-invention. Each sequence runs on a fresh coach.
@@ -64,9 +108,12 @@ export function runAdversarialBenchmark(makeCoach) {
     const coach = makeCoach();
     for (const [input, expect, forbid] of seq.turns) {
       const r = coach.answer(input);
-      const text = `${r.es} ${r.ja} ${r.kana}`;
-      rows.push({ sequence: seq.name, input, ja: r.ja, es: r.es,
-        pass: expect.test(text) && !/\*\*/.test(text) && !(forbid && forbid.test(text)) &&
+      const text = `${r.explanation_es || ""} ${r.es} ${r.ja} ${r.kana}`;
+      rows.push({ sequence: seq.name, input, ja: r.ja, kana: r.kana, es: r.es,
+        explanation_es: r.explanation_es, spoken_ja: r.spoken_ja,
+        alignment: r.alignment,
+        pass: expect.test(text) && alignedOk(r) && !/\*\*/.test(text) &&
+          !(forbid && forbid.test(text)) &&
           !/Buenos Aires|Milicias creadas/.test(text) });
     }
   }
@@ -75,16 +122,21 @@ export function runAdversarialBenchmark(makeCoach) {
   if (seq.length === 2 && seq[0].ja === seq[1].ja) seq[1].pass = false;
   return { turns: rows.length, passed: rows.filter(r=>r.pass).length,
     ok: rows.every(r=>r.pass),
-    failures: rows.filter(r=>!r.pass).map(({sequence,input,ja,es}) =>
-      ({sequence,input,ja,es:es.slice(0,160)})) };
+    alignmentRate: rows.filter(r => r.alignment?.ok).length / rows.length,
+    fallbackSafe: rows.filter(r => r.alignment?.method === "fallback-safe").length,
+    failures: rows.filter(r=>!r.pass).map(({sequence,input,ja,kana,es,explanation_es,alignment}) =>
+      ({sequence,input,ja,kana,es,explanation_es:(explanation_es||"").slice(0,160),alignment})) };
 }
 export function runFluidBenchmark(coach, makeCoach = null) {
   const rows = FLUID_BENCHMARK.map(c => {
     const r = coach.answer(c.input);
-    const generic = GENERIC.test(r.es + r.ja) || r.source === "fallback";
-    return { ...c, ja: r.ja, es: r.es, source: r.source || "coach",
+    const generic = GENERIC.test((r.explanation_es || "") + r.ja) || r.source === "fallback";
+    return { ...c, ja: r.ja, kana: r.kana, es: r.es,
+      explanation_es: r.explanation_es, spoken_ja: r.spoken_ja,
+      alignment: r.alignment, source: r.source || "coach",
       correction: r.correction_es || null,
-      pass: c.expect.test(r.es + " " + r.ja + " " + r.kana) && !generic && r.answered !== false };
+      pass: c.expect.test((r.explanation_es || "") + " " + r.es + " " + r.ja + " " + r.kana) &&
+        !generic && r.answered !== false && alignedOk(r) };
   });
   const uniqueJa = new Set(rows.map(r => r.ja)).size;
   let repeats = 0;
@@ -95,11 +147,17 @@ export function runFluidBenchmark(coach, makeCoach = null) {
     fallbackRate: rows.filter(r => r.source === "fallback").length / rows.length,
     uniqueJapaneseRate: uniqueJa / rows.length, consecutiveRepeats: repeats,
     corrections: rows.filter(r => r.correction).length,
-    failures: rows.filter(r => !r.pass).map(({topic,input,ja,es,source}) =>
-      ({topic,input,ja,es:es.slice(0,160),source})) };
+    alignmentRate: rows.filter(r => r.alignment?.ok).length / rows.length,
+    fallbackSafe: rows.filter(r => r.alignment?.method === "fallback-safe").length,
+    failures: rows.filter(r => !r.pass).map(({topic,input,ja,kana,es,explanation_es,alignment,source}) =>
+      ({topic,input,ja,kana,es,explanation_es:(explanation_es||"").slice(0,160),alignment,source})) };
   const t = QUALITY_THRESHOLDS;
-  if (makeCoach) { report.adversarial = runAdversarialBenchmark(makeCoach); }
+  if (makeCoach) { report.adversarial = runAdversarialBenchmark(makeCoach);
+    report.semantic = runSemanticBenchmark(makeCoach); }
   report.ok = (!report.adversarial || report.adversarial.ok) &&
+    (!report.semantic || report.semantic.ok) &&
+    report.alignmentRate >= t.minAlignmentRate &&
+    report.fallbackSafe <= t.maxFallbackSafe &&
     report.turns >= t.minTurns && report.topics >= t.minTopics &&
     report.passRate >= t.minPassRate && report.fallbackRate <= t.maxFallbackRate &&
     report.uniqueJapaneseRate >= t.minUniqueJapaneseRate &&

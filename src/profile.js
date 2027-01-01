@@ -50,8 +50,13 @@ export function recordTurn(profile, user, reply, now = Date.now()) {
   profile.xp += Math.max(0, +reply?.xp || 0);
   if (Number.isFinite(reply?.levelScore)) profile.levelScore = reply.levelScore;
   profile.messages.push({ at: now, role: "user", text: clean(user, 1000) },
-    { at: now, role: "tutor", text: clean(reply?.es, 1000),
+    { at: now, role: "tutor",
+      text: clean([reply?.es_exact || reply?.es, reply?.explanation_es]
+        .filter(Boolean).join(" "), 1000),
       ja: clean(reply?.ja, 500), kana: clean(reply?.kana, 500),
+      es_exact: clean(reply?.es_exact || reply?.es, 500),
+      explanation_es: clean(reply?.explanation_es, 1000),
+      spoken_ja: clean(reply?.spoken_ja || reply?.ja, 500),
       correction_es: clean(reply?.correction_es, 500) || null });
   profile.messages = profile.messages.slice(-300);
   if (reply?.error) {

@@ -3,6 +3,7 @@ import { TUTORS, SCENARIOS } from "../src/core.js";
 import { createCoach } from "../src/coach.js";
 import { loadProfiles, saveProfiles, newProfile, recordTurn, exportProfiles, importProfiles } from "../src/profile.js";
 import { detectCorrection, estimateLevel, focusWords } from "../src/adaptive.js";
+const text = r => `${r.explanation_es || ""} ${r.es || ""} ${r.ja || ""} ${r.kana || ""}`;
 const phrases = JSON.parse(fs.readFileSync(new URL("../data/sample.json", import.meta.url)));
 const mem = () => { const m = new Map(); return { getItem:k=>m.get(k)??null, setItem:(k,v)=>m.set(k,v) }; };
 
@@ -24,7 +25,7 @@ test("free conversation: any topic, correction remembered and repeated, focus wo
   const profile=newProfile("Alberto");
   const c=createCoach({phrases,tutor:TUTORS[0],scenario:SCENARIOS.at(-1),profile});
   let r=c.answer("Hoy he pensado en agujeros negros y café");
-  assert.match(r.es,/agujeros negros/); assert.doesNotMatch(r.es,/hablemos de comida/);
+  assert.match(text(r),/agujeros negros/); assert.doesNotMatch(text(r),/hablemos de comida/);
   r=c.answer("すしを好きです");
   assert.match(r.correction_es,/が/); assert.equal(c.state.errors.length,1);
   assert.ok(r.focusWords.length); assert.match(r.next_prompt,/Repite|Conversación libre/);

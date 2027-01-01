@@ -14,11 +14,13 @@ const report = runFluidBenchmark(makeCoach(), makeCoach);
 // relevant one accepted. Mocked live client, deterministic and offline.
 const irrelevant = makeCoach({ live: { weather: async () => null,
   search: async () => ({ ja:"調べました", kana:"しらべました", title:"Milicias creadas en Buenos Aires",
-    es:"La reconquista española de Buenos Aires en 1806. (Fuente: Wikipedia.)", source:"wikipedia" }) } });
+    es:"Lo he investigado.", es_exact:"Lo he investigado.",
+    explanation_es:"La reconquista española de Buenos Aires en 1806. (Fuente: Wikipedia.)", source:"wikipedia" }) } });
 const rejected = await irrelevant.answerAsync("¿cuál es la capital de Francia?");
 const relevant = makeCoach({ live: { weather: async () => null,
   search: async () => ({ ja:"調べました", kana:"しらべました", title:"Francia",
-    es:"Según Wikipedia sobre «Francia»: su capital es París.", source:"wikipedia" }) } });
+    es:"Lo he investigado.", es_exact:"Lo he investigado.",
+    explanation_es:"Según Wikipedia sobre «Francia»: su capital es París.", source:"wikipedia" }) } });
 const accepted = await relevant.answerAsync("¿cuál es la capital de Francia?");
 // Owner regression: level question must stay local even if free AI is broken,
 // and free AI must recover via another route after bad/failed replies.
@@ -27,7 +29,15 @@ const brokenFree = createAiClient({ provider: "free" }, { fetchImpl: async () =>
   aiCalls++; return { ok: true, text: async () => "{roto" }; } });
 const levelTurn = await makeCoach({ ai: brokenFree })
   .answerAsync("¿cuál es mi nivel de japonés?");
-const routeReplies = ["{roto", null, '{"ja":"はい","kana":"はい","es":"Seguimos."}'];
+const routeReplies = ["{roto", null,
+  '{"ja_simple":"はい、続けましょう","kana_hiragana":"はい、つづけましょう","es_exact":"Sí, sigamos.","explanation_es":"Seguimos practicando."}'];
+// Owner regression live11: legacy short ja + long unrelated Spanish, and
+// plain text, must be rejected as unaligned, never displayed.
+const misalignedAi = parseAiTurn(JSON.stringify({ ja: "調べたいですね",
+  kana: "しらべたいですね",
+  es: "Ah, este es el debate de la mañana. Prepara la mochila, mira el tiempo y dime a qué hora salimos porque mañana hay mucho que hacer." }));
+const plainAi = parseAiTurn("Claro, mañana salimos temprano y preparamos todo.");
+const screenshot = makeCoach().answer("qué vamos a tener que hacer mañana para poder salir");
 let routeIdx = 0;
 const recoveringFree = createAiClient({ provider: "free" }, { fetchImpl: async () => {
   const body = routeReplies[routeIdx++];
@@ -43,12 +53,22 @@ const pointsTurn = await makeCoach({ profile: { xp: 40, turns: 3, levelScore: 10
   .answerAsync("¿cómo consigo más puntos?");
 const checks = {
   pointsLocalNoAi: pointsAiCalls === 0 && pointsTurn.source === "local-points" &&
-    /40 XP/.test(pointsTurn.es) && /15 XP/.test(pointsTurn.es) &&
-    /quiz suma 10 XP/.test(pointsTurn.es) && !/\*\*/.test(pointsTurn.es),
+    pointsTurn.es === "Te explicaré cómo conseguir más puntos." &&
+    /40 XP/.test(pointsTurn.explanation_es) && /15 XP/.test(pointsTurn.explanation_es) &&
+    /quiz suma 10 XP/.test(pointsTurn.explanation_es) &&
+    !/\*\*/.test(pointsTurn.es + pointsTurn.explanation_es),
   markdownStripped: !/\*\*/.test(parseAiTurn(
-    '{"es":"**Corrección:** bien","correction_es":"**ojo**"}').es),
+    '{"ja_simple":"はい","kana_hiragana":"はい","es_exact":"Sí.","explanation_es":"**Corrección:** bien","correction_es":"**ojo**"}')
+    .explanation_es),
+  misalignedAiRejected: misalignedAi === null && plainAi === null,
+  screenshotAligned: screenshot.ja === "明日、出かけるために何をしなければなりませんか" &&
+    screenshot.kana === "あした、でかけるために なにを しなければ なりませんか" &&
+    screenshot.es === "¿Qué tenemos que hacer mañana para poder salir?" &&
+    screenshot.spoken_ja === screenshot.ja && screenshot.alignment.ok &&
+    !/debate de la mañana/.test(screenshot.es + screenshot.explanation_es),
   levelLocalNoAi: aiCalls === 0 && levelTurn.source === "local-level" &&
-    /nivel estimado/.test(levelTurn.es),
+    levelTurn.es === "Vamos a comprobar tu nivel." &&
+    /nivel estimado/.test(levelTurn.explanation_es),
   freeAiMultiRoute: recovered.ok === true && routeIdx === 3,
   fluid: report.ok,
   voiceNeverSpanish: pickJapaneseVoice([{name:"Español",lang:"es-ES",voiceURI:"es"}]) === null,
@@ -57,9 +77,14 @@ const checks = {
   distinctAvatars: new Set(Object.values(AVATAR_MODELS)).size === 3,
   visemesMove: VISEME_SHAPES.a[0] > VISEME_SHAPES.rest[0] * 3,
   reuseAdapters: Object.keys(REUSE_ADAPTERS).length === 3,
-  irrelevantSearchRejected: !/Buenos Aires/.test(rejected.es) && rejected.source !== "wikipedia",
-  relevantSearchAccepted: /París/.test(accepted.es) && accepted.source === "wikipedia",
+  irrelevantSearchRejected: !/Buenos Aires/.test(rejected.es + rejected.explanation_es) &&
+    rejected.source !== "wikipedia",
+  relevantSearchAccepted: accepted.es === "Lo he investigado." &&
+    /París/.test(accepted.explanation_es) && accepted.source === "wikipedia" &&
+    accepted.alignment.ok,
   adversarial: report.adversarial?.ok === true,
+  semantic: report.semantic?.ok === true,
+  alignmentComplete: report.alignmentRate === 1 && report.fallbackSafe === 0,
 };
 const out = { ok: Object.values(checks).every(Boolean), checks, report, adapters: REUSE_ADAPTERS };
 fs.mkdirSync(new URL("../e2e-artifacts/", import.meta.url), { recursive: true });
@@ -68,5 +93,7 @@ fs.writeFileSync(new URL("../e2e-artifacts/quality.json", import.meta.url),
 console.log(JSON.stringify({ ok: out.ok, checks, turns: report.turns,
   topics: report.topics, passRate: report.passRate,
   fallbackRate: report.fallbackRate, uniqueJapaneseRate: report.uniqueJapaneseRate,
-  failures: report.failures, adversarial: report.adversarial }, null, 2));
+  failures: report.failures, adversarial: report.adversarial,
+  semantic: report.semantic, alignmentRate: report.alignmentRate,
+  fallbackSafe: report.fallbackSafe }, null, 2));
 process.exit(out.ok ? 0 : 1);

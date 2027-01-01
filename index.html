@@ -26,7 +26,11 @@ h1{margin:8px 0 0;font-size:34px}.sub{opacity:.78;margin:0}
 .focusWord b{font-size:42px;line-height:1.05;display:block}.focusWord span{opacity:.85}
 .profileBar{display:grid;grid-template-columns:1fr auto;gap:8px}.profileBar select,.profileBar input{padding:12px 16px;border:0;border-radius:999px;font:inherit}
 #transcript{max-height:180px;overflow:auto;text-align:left;white-space:pre-wrap}
-#es{opacity:.8;margin-top:4px}#fix{color:#8ff0c5;font-weight:700;min-height:1.2em}
+#es{opacity:.95;margin-top:4px;font-size:18px}
+#explanation{opacity:.82;margin-top:8px;text-align:left;white-space:pre-wrap}
+#explanation:empty{display:none}
+.capLabel{font-size:11px;letter-spacing:.12em;text-transform:uppercase;opacity:.55;margin-top:8px}
+#fix{color:#8ff0c5;font-weight:700;min-height:1.2em}
 #next{opacity:.75;font-size:14px}
 #panel{background:#12172e;padding:14px;border-radius:24px 24px 0 0;display:flex;flex-direction:column;gap:10px}
 #talk{background:#ff5d8f;color:#fff;padding:20px;font-size:22px;font-weight:800;cursor:pointer;width:100%}
@@ -48,7 +52,7 @@ details{font-size:14px;opacity:.95}details summary{cursor:pointer;text-align:cen
 </style>
 
 <main id="start">
-  <h1>HANASŌ 話そう</h1><p class="sub" id="appVersion">Versión 20270101-live11</p>
+  <h1>HANASŌ 話そう</h1><p class="sub" id="appVersion">Versión 20270101-live12</p>
   <p class="sub">Conversación libre, de lo que sea. Se adapta a tu nivel, te corrige, recuerda errores y guarda tu progreso.</p>
   <h2>1. Tutor</h2><div class="cards" id="tutors"></div>
   <h2>2. Perfil personal</h2>
@@ -85,12 +89,15 @@ details{font-size:14px;opacity:.95}details summary{cursor:pointer;text-align:cen
 </main>
 
 <main id="call">
-  <div class="top"><b>HANASŌ 話そう <small id="appVersionCall">20270101-live11</small></b><span class="badge" id="progress">0 XP</span></div>
+  <div class="top"><b>HANASŌ 話そう <small id="appVersionCall">20270101-live12</small></b><span class="badge" id="progress">0 XP</span></div>
   <section id="stage"><canvas id="avatar3d" aria-label="Tutor 3D"></canvas>
     <div id="who"><b id="tutorName">Yuki</b> <span id="status">en llamada · 00:00</span></div></section>
   <section id="captions">
-    <div id="ja">こんにちは</div><div id="kana">こんにちは</div><div id="focus"></div>
-    <div id="es">Hola</div><div id="fix"></div><div id="next"></div>
+    <div class="capLabel">Japonés · kanji natural</div><div id="ja">こんにちは</div>
+    <div class="capLabel">Lectura · hiragana</div><div id="kana">こんにちは</div><div id="focus"></div>
+    <div class="capLabel" id="esLabel">Traducción exacta</div><div id="es">Hola.</div>
+    <div class="capLabel" id="explanationLabel">Explicación</div><div id="explanation"></div>
+    <div id="fix"></div><div id="next"></div>
   </section>
   <section id="panel">
     <button id="talk">🎙️ Hablar</button>
@@ -126,19 +133,19 @@ details{font-size:14px;opacity:.95}details summary{cursor:pointer;text-align:cen
 </main>
 
 <script type="module">
-import { TUTORS, SCENARIOS } from "./src/core.js?v=20270101-live11";
-import { loadProfiles, saveProfiles, activeProfile, newProfile, recordTurn, exportProfiles, importProfiles } from "./src/profile.js?v=20270101-live11";
-import { createCoach } from "./src/coach.js?v=20270101-live11";
-import { AI_PRESETS, createAiClient, loadAiConfig, saveAiConfig } from "./src/ai.js?v=20270101-live11";
-import { createLiveClient } from "./src/live.js?v=20270101-live11";
-import { createAvatar3D } from "./src/avatar3d.js?v=20270101-live11";
-import { visemeTrack } from "./src/avatar.js?v=20270101-live11";
+import { TUTORS, SCENARIOS } from "./src/core.js?v=20270101-live12";
+import { loadProfiles, saveProfiles, activeProfile, newProfile, recordTurn, exportProfiles, importProfiles } from "./src/profile.js?v=20270101-live12";
+import { createCoach } from "./src/coach.js?v=20270101-live12";
+import { AI_PRESETS, createAiClient, loadAiConfig, saveAiConfig } from "./src/ai.js?v=20270101-live12";
+import { createLiveClient } from "./src/live.js?v=20270101-live12";
+import { createAvatar3D } from "./src/avatar3d.js?v=20270101-live12";
+import { visemeTrack } from "./src/avatar.js?v=20270101-live12";
 import { webSpeechInput, transcribeAudio, recordAudio, translateText,
   loadSpeechConfig, saveSpeechConfig, rankJapaneseVoices, pickJapaneseVoice,
-  speechChunks } from "./src/seams.js?v=20270101-live11";
+  speechChunks } from "./src/seams.js?v=20270101-live12";
 
 const $ = id => document.getElementById(id);
-const phrases = await (await fetch("./data/sample.json?v=20270101-live11")).json();
+const phrases = await (await fetch("./data/sample.json?v=20270101-live12")).json();
 let profileDoc = loadProfiles(localStorage);
 let profile = activeProfile(profileDoc);
 let tutor = TUTORS.find(t => t.id === profile.tutorId) || TUTORS[0];
@@ -205,7 +212,7 @@ $("renameProfile").onclick = () => { profile.name = $("profileName").value.trim(
 $("voiceSelect").onchange = e => { profile.voice.voiceURI = e.target.value; persistProfile(); };
 $("voiceRate").oninput = e => { profile.voice.rate = +e.target.value; persistProfile(); };
 $("voicePitch").oninput = e => { profile.voice.pitch = +e.target.value; persistProfile(); };
-$("testVoice").onclick = () => speak("こんにちは、いっしょに はなしましょう");
+$("testVoice").onclick = () => speak("こんにちは、一緒に話しましょう", "こんにちは、いっしょに はなしましょう");
 $("exportProfiles").onclick = () => { const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([exportProfiles(profileDoc)], { type: "application/json" }));
   a.download = "hanaso-perfiles.json"; a.click(); URL.revokeObjectURL(a.href); };
@@ -230,13 +237,16 @@ function show(r) {
     d.className = "focusWord"; d.innerHTML = "<b></b><span></span>";
     d.querySelector("b").textContent = w.ja;
     d.querySelector("span").textContent = `${w.kana} · ${w.es}`; $("focus").append(d); }
-  $("es").textContent = r.es; $("es").style.display = showEs ? "" : "none";
+  $("es").textContent = r.es_exact || r.es;
+  $("explanation").textContent = r.explanation_es || "";
+  for (const id of ["es", "esLabel", "explanation", "explanationLabel"])
+    $(id).style.display = showEs ? "" : "none";
   $("fix").textContent = [r.correction_es,
     r.score != null ? Math.round(r.score * 100) + "%" : ""].filter(Boolean).join(" · ");
   $("next").textContent = r.next_prompt || "";
   $("progress").textContent = `${profile.xp} XP · ${r.level || ""}`;
   if (r.slow) slow = true;
-  speak(r.ja || r.kana, r.kana);
+  speak(r.spoken_ja || r.ja || r.kana, r.kana);
 }
 function speak(text, kana = text) {
   const ms = slow ? 230 : 150;
@@ -289,8 +299,12 @@ $("startCall").onclick = () => {
   t0 = Date.now(); clearInterval(timer);
   timer = setInterval(() => { const s = Math.floor((Date.now() - t0) / 1000);
     $("status").textContent = `en llamada · ${String(Math.floor(s/60)).padStart(2,"0")}:${String(s%60).padStart(2,"0")}`; }, 500);
-  show({ ja: `こんにちは、私は${tutor.name}です`, kana: `こんにちは、わたしは ${tutor.name} です`,
-    es: `¡Hola, ${profile.name}! ${tutor.intro_es} Háblame de lo que sea; te sigo y te corrijo.`,
+  const tutorKana = { Yuki: "ゆき", Ren: "れん", Aoi: "あおい" }[tutor.name] || tutor.name;
+  show({ ja: `こんにちは、私は${tutor.name}です`,
+    kana: `こんにちは、わたしは ${tutorKana}です`,
+    es: `Hola, soy ${tutor.name}.`, es_exact: `Hola, soy ${tutor.name}.`,
+    explanation_es: `¡Hola, ${profile.name}! ${tutor.intro_es} Háblame de lo que sea; te sigo y te corrijo.`,
+    spoken_ja: `こんにちは、私は${tutor.name}です`,
     correction_es: null, score: null, xp: 0, next_prompt: coach.goalPrompt() });
 };
 $("end").onclick = () => { clearInterval(timer); avatar?.stop();
@@ -377,7 +391,7 @@ $("translate").onclick = async () => {
     "en el dispositivo, no hay servidor local y la IA gratuita no respondió. No me lo invento.";
 };
 $("subs").onclick = () => { showEs = !showEs; if (last) show({ ...last, xp: 0 }); };
-$("again").onclick = () => last && speak(last.ja || last.kana, last.kana);
+$("again").onclick = () => last && speak(last.spoken_ja || last.ja || last.kana, last.kana);
 $("hint").onclick = () => { const h = coach?.goalPrompt();
   if (h) $("fix").textContent = "💡 " + h; };
 // E2E hook: lets the human-like gate assert lip-sync actually moves.

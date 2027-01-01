@@ -3,6 +3,8 @@
 // "custom" (any OpenAI-compatible base URL, key optional). The key, if any,
 // lives only in the user's browser storage and is sent only to the endpoint
 // the user configured. Every failure falls back to the offline coach.
+import { alignTurn, naturalJapanese, stripMarkdown, toHiragana, validateAlignment }
+  from "./alignment.js?v=20270101-live12";
 export const AI_PRESETS = {
   off: { label: "Sin IA (offline)", baseUrl: "", model: "" },
   free: { label: "IA gratuita sin clave (con fallback)", baseUrl: "https://text.pollinations.ai", model: "openai" },
@@ -44,54 +46,65 @@ export function buildMessages({ tutor, scenario, history = [], text, state = {} 
       `Responde a lo dicho, corrige errores con cariño, haz una pregunta para seguir y de vez en cuando una broma breve. ` +
       (facts ? `Datos del alumno: ${facts}. ` : "") +
       (errors ? `Errores a reiterar con naturalidad: ${errors}. ` : "") +
-      `Responde SOLO JSON: {"ja":"japonés","kana":"kana con espacios","es":"respuesta en español",` +
-      `"correction_es":"corrección o null","focus_words":[{"ja":"palabra compleja","kana":"lectura","es":"significado"}]}. ` +
-      `Sin markdown ni asteriscos: texto plano. No inventes datos en directo; admítelo en "es".` },
+      `Responde SOLO JSON: {"ja_simple":"UNA frase japonesa simple en ortografía natural, con kanji donde un nativo los usa",` +
+      `"kana_hiragana":"lectura completa en hiragana de exactamente esa frase, con espacios",` +
+      `"es_exact":"traducción española EXACTA de exactamente esa frase, sin explicación ni pregunta extra",` +
+      `"explanation_es":"respuesta detallada, corrección, broma y pregunta de seguimiento, separada",` +
+      `"correction_es":"corrección o null","focus_words":[{"ja":"palabra compleja","kana":"lectura hiragana","es":"significado"}]}. ` +
+      `La frase japonesa debe ser simple y corta: es lo que se lee en voz alta. ` +
+      `Sin markdown ni asteriscos: texto plano. No inventes datos en directo; admítelo en "explanation_es".` },
     ...history.slice(-12),
     { role: "user", content: text },
   ];
 }
-// Tolerant parse: JSON object anywhere in the reply; plain text becomes "es"
-// only if it is short prose (never a drill prompt). Invalid -> null.
-export const stripMarkdown = s => String(s || "")
-  .replace(/\*\*([^*]+)\*\*/g, "$1").replace(/__([^_]+)__/g, "$1")
-  .replace(/(^|\s)\*([^\s*][^*]*)\*/g, "$1$2")
-  .replace(/^#{1,6}\s+/gm, "").replace(/`([^`]+)`/g, "$1").trim();
+export { stripMarkdown };
+// Strict aligned parse: a turn is accepted only with one simple Japanese
+// sentence (natural kanji), its full hiragana reading and the exact Spanish
+// translation of that sentence; detail lives in explanation_es. The legacy
+// shape (short ja + long explanatory es) and plain text are rejected so the
+// caller tries another route or falls back offline (owner regression:
+// 調べたいですね shown next to an unrelated long Spanish paragraph).
 export function parseAiTurn(text) {
   if (!text || typeof text !== "string") return null;
   let body = text.replace(/```(?:json)?/gi, "").trim();
   if (/free limit reached|api key required|rate limit|too many requests|<html/i.test(body)) return null;
-  // Some free gateways wrap the model reply in JSON envelopes.
   try { const env = JSON.parse(body);
     const inner = env?.choices?.[0]?.message?.content || env?.response || env?.text || env?.content;
     if (typeof inner === "string" && inner !== body) body = inner.replace(/```(?:json)?/gi, "").trim();
-    else if (env && typeof env === "object" && (env.es || env.respuesta || env.spanish)) body = JSON.stringify(env);
+    else if (env && typeof env === "object" &&
+      (env.ja_simple || env.es_exact || env.explanation_es || env.es)) body = JSON.stringify(env);
   } catch {}
   const start = body.indexOf("{"), end = body.lastIndexOf("}");
-  if (start >= 0 && end > start) {
-    const raw = body.slice(start, end + 1);
-    for (const candidate of [raw, raw.replace(/,\s*([}\]])/g, "$1"),
-      raw.replace(/[“”]/g, '"').replace(/,\s*([}\]])/g, "$1")]) {
-      try {
-        const o = JSON.parse(candidate);
-        const es = o.es || o.respuesta || o.spanish || o.explanation_es || o.explicacion;
-        if (typeof es === "string" && es.trim())
-          return { ja: String(o.ja || o.japanese || o.kana || ""), kana: String(o.kana || o.ja || o.japanese || ""),
-            es: stripMarkdown(es), correction_es: o.correction_es || o.correccion ? stripMarkdown(o.correction_es || o.correccion) : null,
-            focusWords: Array.isArray(o.focus_words) ? o.focus_words.slice(0,3).map(w => ({
-              ja: String(w.ja || ""), kana: String(w.kana || w.ja || ""), es: String(w.es || "") })) : [] };
-      } catch {}
-    }
-    // Broken JSON: salvage a quoted Spanish field rather than failing.
-    const salvaged = raw.match(/"(?:es|respuesta|spanish)"\s*:\s*"((?:[^"\\]|\\.)*)"/);
-    if (salvaged) { try { const es = JSON.parse(`"${salvaged[1]}"`);
-      if (es.trim()) return { ja:"", kana:"", es:stripMarkdown(es), correction_es:null, focusWords:[] }; } catch {} }
-    return null;
+  if (start < 0 || end <= start) return null;
+  const raw = body.slice(start, end + 1);
+  for (const candidate of [raw, raw.replace(/,\s*([}\]])/g, "$1"),
+    raw.replace(/[“”]/g, '"').replace(/,\s*([}\]])/g, "$1")]) {
+    try {
+      const o = JSON.parse(candidate);
+      const ja = naturalJapanese(o.ja_simple || o.ja || o.japanese || "");
+      const kana = toHiragana(o.kana_hiragana || o.kana || "");
+      const explanation = stripMarkdown(o.explanation_es || o.explicacion || "");
+      let exact = stripMarkdown(o.es_exact || o.translation_es || o.traduccion_exacta || "");
+      if (!exact && !explanation) {
+        // Legacy es is only acceptable when it already is the exact
+        // translation of the Japanese sentence, never as an explanation.
+        const legacy = stripMarkdown(o.es || o.respuesta || o.spanish || "");
+        if (legacy && legacy.length <= 120) exact = legacy;
+      }
+      if (!ja || !kana || !exact) return null;
+      const aligned = alignTurn({ ja, kana, es_exact: exact,
+        explanation_es: explanation || exact, spoken_ja: ja });
+      if (!aligned.alignment.ok || aligned.alignment.method !== "explicit") return null;
+      if (!validateAlignment(aligned).ok) return null;
+      return { ...aligned,
+        correction_es: o.correction_es || o.correccion
+          ? stripMarkdown(o.correction_es || o.correccion) : null,
+        focusWords: Array.isArray(o.focus_words) ? o.focus_words.slice(0, 3).map(w => ({
+          ja: naturalJapanese(w.ja || ""), kana: toHiragana(w.kana || w.ja || ""),
+          es: String(w.es || "") })) : [] };
+    } catch {}
   }
-  const plain = body.replace(/^(?:assistant|tutor|yuki)\s*:\s*/i, "").trim();
-  if (plain.includes("{")) return null;
-  return plain.length >= 2 && plain.length <= 1200
-    ? { ja: "", kana: "", es: stripMarkdown(plain), correction_es: null, focusWords: [] } : null;
+  return null;
 }
 export const FREE_AI_ROUTES = Object.freeze([
   { kind: "get", model: "openai" }, { kind: "post", model: "openai" },
@@ -114,7 +127,7 @@ export function createAiClient(cfg, { fetchImpl = globalThis.fetch, timeoutMs = 
             // Later routes use a shorter prompt: long prompts are the usual
             // cause of truncated/non-JSON replies from free gateways.
             const msgs = i < 2 ? messages : [messages[0],
-              { role: "user", content: `Alumno: ${text}\nResponde solo JSON válido {"ja":"","kana":"","es":"","correction_es":null,"focus_words":[]}` }];
+              { role: "user", content: `Alumno: ${text}\nResponde solo JSON válido {"ja_simple":"frase japonesa simple con kanji natural","kana_hiragana":"lectura hiragana exacta","es_exact":"traducción española exacta de esa frase","explanation_es":"detalle separado","correction_es":null,"focus_words":[]}` }];
             let res;
             if (route.kind === "post") {
               res = await fetchImpl(`${c.baseUrl}/openai`, { method: "POST", signal: ctrl.signal,

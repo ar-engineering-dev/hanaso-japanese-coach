@@ -47,7 +47,7 @@ await page.addInitScript(() => { Object.defineProperty(window, "speechSynthesis"
 page.on("pageerror", e => check("no page errors", false, String(e)));
 await page.goto(url);
 check("start screen picker", await page.locator("#startCall").isVisible());
-check("visible cache-bust version", /20270101-live11/.test(await page.locator("#appVersion").textContent()));
+check("visible cache-bust version", /20270101-live12/.test(await page.locator("#appVersion").textContent()));
 check("no topic filter", await page.locator("#scenarios,#topics").count() === 0);
 await page.click("#newProfile");
 await page.fill("#profileName", "Alberto E2E"); await page.click("#renameProfile");
@@ -108,23 +108,29 @@ await page.waitForTimeout(500);
 async function ask(text) {
   await page.fill("#text", text); await page.press("#text", "Enter");
   await page.waitForTimeout(200);
-  return page.evaluate(() => ({ es: document.getElementById("es").textContent,
-    kana: document.getElementById("kana").textContent }));
+  return page.evaluate(() => {
+    const last = window.__hanaso.last || {};
+    const es = document.getElementById("es").textContent;
+    const explanation = document.getElementById("explanation").textContent;
+    return { ja: document.getElementById("ja").textContent,
+      kana: document.getElementById("kana").textContent, es, explanation,
+      text: `${explanation} ${es}`, spoken_ja: last.spoken_ja,
+      alignment: last.alignment }; });
 }
 let r = await ask("¿quién eres?");
-check("quien eres -> identity, not station drill", /Yuki/.test(r.es) && !/estación/.test(r.es), r.es);
+check("quien eres -> identity, not station drill", /Yuki/.test(r.text) && !/estación/.test(r.text), r.es);
 r = await ask("¿qué tal?");
-check("que tal -> wellbeing", /Estoy bien/.test(r.es), r.es);
+check("que tal -> wellbeing", /Estoy bien/.test(r.text), r.es);
 r = await ask("me llamo Alberto"); r = await ask("¿cómo me llamo?");
-check("remembers name", /Alberto/.test(r.es), r.es);
+check("remembers name", /Alberto/.test(r.text), r.es);
 r = await ask("¿cómo se dice gracias en japonés?");
 check("how-do-you-say", /ありがとう/.test(r.kana), r.kana);
 await page.fill("#text", "¿cuál es la capital de Francia?"); await page.press("#text", "Enter");
-await page.waitForFunction(() => /no quiero inventarme/.test(document.getElementById("es").textContent), null, { timeout: 12000 });
-r = await page.evaluate(() => ({ es: document.getElementById("es").textContent, kana: document.getElementById("kana").textContent }));
-check("unknown admitted honestly", /no quiero inventarme/.test(r.es), r.es);
+await page.waitForFunction(() => /no quiero inventarme/.test(document.getElementById("explanation").textContent), null, { timeout: 12000 });
+r = await ask("¿cuál es la capital de Francia?");
+check("unknown admitted honestly", /no quiero inventarme/.test(r.text), r.es);
 r = await ask("Hoy he pensado en agujeros negros y café");
-check("free any-topic conversation", /agujeros negros/.test(r.es), r.es);
+check("free any-topic conversation", /agujeros negros/.test(r.text), r.es);
 for (const [input, re, name] of [
   ["quiero comer sushi", /たべたい/, "compose want-to-eat"],
   ["¿cómo se dice dinosaurio en japonés?", /きょうりゅう/, "lexicon dinosaur"],
@@ -134,21 +140,21 @@ for (const [input, re, name] of [
   ["ayer fui a la playa", /いきました/, "past narrative"],
   ["cuéntame un chiste", /🍣|⛰️|🚄|😴|🐱|🍜|☕|🗻|😄|🍲/, "joke"],
   ["me duele la espalda", /せなか/, "body pain"],
-]) { r = await ask(input); check("diverse: " + name, re.test(r.es + " " + r.kana), r.es); }
+]) { r = await ask(input); check("diverse: " + name, re.test(r.text + " " + r.ja + " " + r.kana), r.es); }
 // Regression: "explícame algo" must teach rotating lessons, not generic.
 const teachJas = [];
 for (let i = 0; i < 3; i++) { r = await ask("explícame algo");
-  check("teach lesson " + (i+1), /Mini-lección/.test(r.es) && !/面白いですね/.test(r.kana), r.es);
+  check("teach lesson " + (i+1), /Mini-lección/.test(r.text) && !/面白いですね/.test(r.kana), r.es);
   teachJas.push(r.kana); }
 check("teach lessons differ", new Set(teachJas).size === 3, teachJas.join(" | "));
-r = await ask("enséñame algo"); check("teach synonym", /Mini-lección/.test(r.es), r.es);
+r = await ask("enséñame algo"); check("teach synonym", /Mini-lección/.test(r.text), r.es);
 // Weather/day regression: live Open-Meteo or honest offline, never difficult.
 await page.fill("#text", "¿qué día va a hacer hoy?"); await page.press("#text", "Enter");
-await page.waitForFunction(() => /Open-Meteo|No tengo el tiempo|sin conexión|No pude/.test(document.getElementById("es").textContent), null, { timeout: 12000 });
-r = await page.evaluate(() => ({ es: document.getElementById("es").textContent, kana: document.getElementById("kana").textContent }));
-check("weather day intent", /Open-Meteo|てんき|tiempo/.test(r.es) && !/Pregunta difícil|難しい質問/.test(r.es + r.kana), r.es);
+await page.waitForFunction(() => /Open-Meteo|No tengo el tiempo|sin conexión|No pude/.test(document.getElementById("explanation").textContent), null, { timeout: 12000 });
+r = await ask("¿qué día va a hacer hoy?");
+check("weather day intent", /Open-Meteo|てんき|tiempo/.test(r.text) && !/Pregunta difícil|難しい質問/.test(r.text + r.kana), r.es);
 for (const q of ["¿qué haces?", "¿dónde estás?", "¿cuánto cuesta?"]) {
-  r = await ask(q); check("common " + q, !/Pregunta difícil|難しい質問/.test(r.es + r.kana), r.es);
+  r = await ask(q); check("common " + q, !/Pregunta difícil|難しい質問/.test(r.text + r.kana), r.es);
 }
 check("facial gestures, no procedural hands", await page.evaluate(async () => {
   const a = window.__hanaso.avatar; a.gesture("wink");
@@ -159,29 +165,47 @@ check("facial gestures, no procedural hands", await page.evaluate(async () => {
 await page.screenshot({ path: shot("02-no-hands.png") });
 // Adversarial context in the real UI: follow-ups, correction, ambiguity.
 r = await ask("quiero comer sushi"); r = await ask("¿y eso por qué?");
-check("adversarial follow-up keeps topic", /sushi|Seguimos/.test(r.es) && !/Buenos Aires|Wikipedia/.test(r.es), r.es);
+check("adversarial follow-up keeps topic", /sushi|Seguimos/.test(r.text) && !/Buenos Aires|Wikipedia/.test(r.text), r.es);
 r = await ask("no, me refería a Osaka");
-check("adversarial correction switches topic", /Osaka/.test(r.es), r.es);
+check("adversarial correction switches topic", /Osaka/.test(r.text), r.es);
 r = await ask("¿de qué estábamos hablando?");
-check("adversarial recall", /Osaka/.test(r.es), r.es);
+check("adversarial recall", /Osaka/.test(r.text), r.es);
 // Regression (owner screenshot live9): level question must be answered
 // locally with an estimate + mini-assessment, never AI bad-reply/offline.
 r = await ask("¿cuál es mi nivel de japonés?");
 check("level question local estimate, no bad-reply",
-  /nivel estimado/.test(r.es) && /mini-evaluación/.test(r.es) &&
-  !/bad-reply|IA no disponible|inventarme/.test(r.es), r.es);
+  r.es === "Vamos a comprobar tu nivel." && r.ja === "レベルを調べましょう" &&
+  /nivel estimado/.test(r.explanation) && /mini-evaluación/.test(r.explanation) &&
+  !/bad-reply|IA no disponible|inventarme/.test(r.text), r.es);
 r = await ask("sí");
-check("level mini-assessment starts", /Mini-evaluación 1\/3/.test(r.es), r.es);
+check("level mini-assessment starts", /Mini-evaluación 1\/3/.test(r.text), r.es);
 r = await ask("すしがたべたいです"); r = await ask("きょうはさむいです");
 r = await ask("えきはどこですか");
 check("level mini-assessment completes 3/3",
-  /3\/3/.test(r.es) && /Nivel estimado/.test(r.es), r.es);
+  /3\/3/.test(r.text) && /Nivel estimado/.test(r.text), r.es);
 // Regression (owner screenshot): points question is local app mechanics,
 // explains real XP earning, never invented AI text or raw markdown.
 r = await ask("¿cómo consigo más puntos?");
 check("points question local XP, no markdown",
-  /XP/.test(r.es) && /15 XP/.test(r.es) && /quiz suma 10 XP/.test(r.es) &&
-  !/\*\*|aprendiendo a medir|superpoderes|bad-reply/.test(r.es), r.es);
+  r.es === "Te explicaré cómo conseguir más puntos." &&
+  /XP/.test(r.explanation) && /15 XP/.test(r.explanation) &&
+  /quiz suma 10 XP/.test(r.explanation) &&
+  !/\*\*|aprendiendo a medir|superpoderes|bad-reply/.test(r.text), r.es);
+// Regression (owner screenshot live11): exact aligned triplet in real UI.
+r = await ask("qué vamos a tener que hacer mañana para poder salir");
+check("screenshot semantic alignment",
+  r.ja === "明日、出かけるために何をしなければなりませんか" &&
+  r.kana === "あした、でかけるために なにを しなければ なりませんか" &&
+  r.es === "¿Qué tenemos que hacer mañana para poder salir?" &&
+  r.spoken_ja === r.ja && r.alignment?.ok &&
+  r.alignment.method !== "fallback-safe" &&
+  /ropa|llaves/.test(r.explanation) &&
+  !/debate de la mañana/.test(r.text), `${r.ja} | ${r.kana} | ${r.es}`);
+check("caption labels visible", await page.evaluate(() =>
+  /kanji natural/.test(document.body.textContent) &&
+  /hiragana/.test(document.body.textContent) &&
+  /Traducción exacta/.test(document.body.textContent) &&
+  /Explicación/.test(document.body.textContent)));
 r = await ask("すしを好きです");
 check("correction + big focus word", /が/.test(await page.locator("#fix").textContent()) &&
   await page.locator(".focusWord b").first().isVisible(),
@@ -210,7 +234,9 @@ await page.screenshot({ path: shot("02-speaking.png") });
 const fluidInputs=["quiero comer sushi","ayer fui a la playa","mañana quiero viajar a Osaka","mi mujer es japonesa","quiero practicar conversación","háblame de Kioto","enséñame algo nuevo","¿qué día va a hacer hoy?","trabajo como programador","tengo dos hijos","quiero comprar una chaqueta","cuéntame un chiste","vocabulario de comida","explícame el pasado","me duele la espalda","¿cuánto cuesta?","quiero reservar un hotel","hace frío hoy","¿qué opinas de la inteligencia artificial?","quiero pedir ramen"];
 const fluidJas=[];
 for(const input of fluidInputs){ r=await ask(input); fluidJas.push(r.kana);
-  check("fluid "+input, !/Pregunta difícil|難しい質問|面白いですね/.test(r.es+r.kana), r.es); }
+  check("fluid "+input, !/Pregunta difícil|難しい質問|面白いですね/.test(r.text+r.ja+r.kana) &&
+    r.alignment?.ok && r.alignment.method !== "fallback-safe" &&
+    !/[一-龯ァ-ヶ]/.test(r.kana) && r.es.length <= 170 && !!r.spoken_ja, r.es); }
 check("fluid unique responses", new Set(fluidJas).size>=16, fluidJas.join(" | "));
 check("conversation saved in profile", await page.evaluate(() =>
   window.__hanaso.profile.messages.length >= 8 &&
