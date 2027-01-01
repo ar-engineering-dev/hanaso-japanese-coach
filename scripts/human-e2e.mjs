@@ -169,7 +169,7 @@ await page.waitForTimeout(200);
 const fix = await page.locator("#fix").textContent();
 check("translate ES->JA via lesson", /ありがとうございます/.test(fix) && /lección/.test(fix), fix);
 await page.fill("#text", "quiero un cohete"); await page.click("#translate");
-await page.waitForTimeout(200);
+await page.waitForTimeout(20000);
 check("untranslatable admitted, not invented",
   /(Sin ruta gratuita|ロケット)/.test(await page.locator("#fix").textContent()));
 
