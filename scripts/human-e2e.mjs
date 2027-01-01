@@ -53,14 +53,47 @@ check("call screen: talk button + write zone",
   await page.locator("#talk").isVisible() && await page.locator("#text").isVisible());
 check("3D avatar mounted", await page.evaluate(() =>
   window.__hanaso.avatar?.mode === "threejs-3d"));
-// Realistic CC0 GLB must actually load (not just mount an empty canvas).
+// Distinct tutor GLB must actually load (not just mount an empty canvas).
 await page.evaluate(() => window.__hanaso.avatar.ready);
-check("CC0 avatar model loaded", await page.evaluate(() =>
+check("tutor avatar model loaded", await page.evaluate(() =>
   !window.__hanaso.avatar.error), await page.evaluate(() => window.__hanaso.avatar.error || ""));
 await page.waitForTimeout(600);
 const stageBox = await page.evaluate(() => { const r = document.getElementById("stage").getBoundingClientRect();
   return { x: r.x, y: r.y + scrollY, width: r.width, height: r.height }; });
 await page.screenshot({ path: shot("01-call.png"), clip: stageBox, fullPage: true });
+
+// Regression (owner report): tutors must be visibly different models, not
+// one model recoloured. Visit Ren and Aoi, screenshot each stage, and
+// require canvas pixels to differ from Yuki's and from each other.
+const stageShot = async name => {
+  const box = await page.evaluate(() => { const r = document.getElementById("stage").getBoundingClientRect();
+    return { x: r.x, y: r.y + scrollY, width: r.width, height: r.height }; });
+  return page.screenshot({ path: shot(name), clip: box, fullPage: true });
+};
+const tutorShots = { yuki: await stageShot("01-yuki.png") };
+for (const [id, name] of [["ren", "Ren"], ["aoi", "Aoi"]]) {
+  await page.click("#end"); await page.waitForTimeout(300);
+  await page.locator("#tutors .card", { hasText: name }).first().click();
+  await page.click("#startCall");
+  await page.evaluate(() => window.__hanaso.avatar.ready);
+  await page.waitForTimeout(700);
+  check(`${name} loads its own model`, await page.evaluate(id =>
+    window.__hanaso.avatar.tutorId === id &&
+    window.__hanaso.avatar.modelFile === `${id}.glb` &&
+    !window.__hanaso.avatar.error, id));
+  tutorShots[id] = await stageShot(`01-${id}.png`);
+}
+check("tutors look different (canvas pixels)",
+  !tutorShots.yuki.equals(tutorShots.ren) &&
+  !tutorShots.yuki.equals(tutorShots.aoi) &&
+  !tutorShots.ren.equals(tutorShots.aoi),
+  Object.entries(tutorShots).map(([k, v]) => `${k}=${v.length}`).join(" "));
+// Back to Yuki for the conversation checks below.
+await page.click("#end"); await page.waitForTimeout(300);
+await page.locator("#tutors .card", { hasText: "Yuki" }).first().click();
+await page.click("#startCall");
+await page.evaluate(() => window.__hanaso.avatar.ready);
+await page.waitForTimeout(500);
 
 async function ask(text) {
   await page.fill("#text", text); await page.press("#text", "Enter");
@@ -128,7 +161,7 @@ check("translate ES->JA via lesson", /ありがとうございます/.test(fix) 
 await page.fill("#text", "quiero un cohete"); await page.click("#translate");
 await page.waitForTimeout(200);
 check("untranslatable admitted, not invented",
-  (/Sin ruta gratuita|ロケット|欲しい|ほしい/.test(await (async () => { await page.waitForFunction(() => /Sin ruta gratuita|ロケット|欲しい|ほしい/.test(document.querySelector("#fix")?.textContent || ""), null, { timeout: 15000 }).catch(() => {}); return page.locator("#fix").textContent(); })())));
+  /Sin ruta gratuita/.test(await page.locator("#fix").textContent()));
 
 // Local endpoint config: localhost http saved, remote http rejected.
 await page.click("#speechCfg summary");

@@ -18,7 +18,7 @@ Spanish. Built only from existing open data/models — nothing invented.
 - TTS: Kokoro-82M via sherpa-onnx (Apache-2.0); speechSynthesis fallback.
 - Conversation: Qwen3 small via llama.cpp (Apache-2.0/MIT), constrained by
   curriculum retrieval; deterministic phrase engine fallback offline.
-- Avatar: TalkingHead (MIT, Three.js) in WebView, CC0 avatar, JA visemes
+- Avatar: Three.js WebView, distinct MIT 3D model per tutor, JA visemes
   from kana vowels a/i/u/e/o. Semirealistic 3D, not photorealistic.
 - Data: JMdict-ES (CC BY-SA 4.0), OpenJLPT (CC BY-SA 4.0), Tatoeba ES–JA
   (CC BY 2.0 FR). See `docs/data-and-licences.md`.
@@ -38,10 +38,12 @@ MIT. Data licences above apply to imported datasets.
 Original tutors with personality/strictness/voice, multi-step roleplays
 (station, café, meeting, thanks, free talk), JA/kana/ES subtitles with ES
 toggle, immediate correction in Spanish, score/XP, repeat + hint.
-Avatar: realistic CC0 MPFB/MakeHuman tutor (`assets/tutor.glb`, ~1.3 MB,
-from TalkingHead's CC0 example; rebuild via `scripts/build-avatar.mjs`) on
-Three.js (MIT, vendored in `vendor/`) — Oculus-viseme lip-sync per kana
-vowel, ARKit blinking/smile, head/gaze idle motion, per-tutor tints. Call UI is deliberately simple: start-screen
+Avatar: a distinct MIT 3D model per tutor — Yuki (dark ponytail), Ren
+(glasses, grey hoodie), Aoi (red top bun) — `assets/{yuki,ren,aoi}.glb`,
+~1–1.4 MB each, from interviewflowai/talking-avatar's generated avatars
+(see `assets/AVATARS-LICENSE.txt`; rebuild via `scripts/build-avatar.mjs`)
+on Three.js (MIT, vendored in `vendor/`) — Oculus-viseme lip-sync per kana
+vowel, ARKit blinking/brows, gentle idle sway. Call UI is deliberately simple: start-screen
 tutor/topic picker, then one big talk button + write zone, JA/kana/ES
 captions, correction card, hint/repeat. The coach (`src/coach.js`) answers
 the user's actual question first (identity, small talk, time, name memory,
