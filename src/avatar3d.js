@@ -185,7 +185,7 @@ export function createAvatar3D(canvas, tutorId = "yuki") {
     morph("browInnerUp").target = Math.max(morph("browInnerUp").target, api.noseScrunch * 0.7);
     // Hands rise only during a gesture; rest below frame.
     const gesturing = now < gestureUntil;
-    api.handsVisible = gesturing; api.handScale = gesturing ? 0.56 : 0;
+    api.handsVisible = gesturing; api.handScale = gesturing ? 0.55 : 0;
     hands.forEach((hand, hi) => {
       const side = hand.userData.side;
       const active = gesturing && (api.gestureName === "open" || side === 1);
@@ -196,7 +196,7 @@ export function createAvatar3D(canvas, tutorId = "yuki") {
       hand.rotation.z = side * (api.gestureName === "point" && side === 1 ? -1.15
         : api.gestureName === "thumbs" && side === 1 ? -0.25
         : Math.sin(t * 9) * (api.gestureName === "wave" && side === 1 ? 0.45 : 0.08));
-      hand.scale.setScalar(active ? 0.56 : 0.001); // human scale vs bust, never giant
+      hand.scale.setScalar(active ? 0.55 : 0.001); // human scale vs bust, never giant
     });
     // No head bone in these busts: gentle whole-model sway/nod instead.
     // Kept tiny — generated models are rougher from the side.
